@@ -586,6 +586,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline
 .citags{display:flex;flex-wrap:wrap;gap:6px}
 .citags button{background:var(--panel);color:var(--ink);border:2px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
 .citags button.other{border-style:dashed}
+.taplist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:12px}.taplist li{display:grid;gap:6px}.taplist .tx{display:grid;gap:2px;min-width:0}.taplist code{font-size:12px;color:var(--muted);overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .citags button:disabled,.bigbtn:disabled{opacity:.5;cursor:not-allowed}
 #ciSheet.stampmode{display:grid;place-items:center;background:rgba(20,28,45,.55)}
 .stampwrap{width:min(420px,92%)}
@@ -729,6 +730,12 @@ details.cidemo[open]>summary{margin-bottom:8px}
 <script>
 (function(){
 'use strict';
+// 網址帶著心伴 ID（例：…/sound-companion/#tap=OWL-01-000001）：iPhone 感應寫著網址的 NFC 貼紙會打開這裡。先記下來，登入完成後直接感應這隻
+const TAP_KEY='fp-tap', TAP_HOME='https://xlong928.github.io/Soul/sound-companion/';
+function tapStore(id){ try{ localStorage.setItem(TAP_KEY,JSON.stringify({id,t:Date.now()})); }catch(e){} }
+function tapFromUrl(){ try{ const m=(location.hash+'&'+location.search).match(/[#?&]tap=([A-Za-z]{3}-\d{2}-\d{6})/); if(!m) return false;
+  tapStore(m[1].toUpperCase()); const u=new URL(location.href); u.searchParams.delete('tap'); history.replaceState(null,'',u.pathname+u.search+'#home'); return true; }catch(e){ return false; } }
+tapFromUrl();
 const $ = id => document.getElementById(id);
 const CONT = {AS:'亞洲',EU:'歐洲',AF:'非洲',NA:'北美洲',SA:'南美洲',OC:'大洋洲'};
 const RAW = [
@@ -1100,8 +1107,9 @@ async function sbSync(){ const r=await SB.client.from('companions').select('id,n
   Object.keys(all).forEach(k=>{ if(k.startsWith(pre)&&!ids.has(k.slice(pre.length))) delete all[k]; });
   const sk='shared/'+SB.uid, sh=all[sk]||{}; sh.owls=sh.owls||{};
   rows.forEach(x=>{ all[pre+x.id]=sbRowPet(x,all[pre+x.id]); if(x.name) sh.owls[x.id]=Object.assign({},sh.owls[x.id],{name:x.name}); });
-  all[sk]=sh; try{ localStorage.setItem(LOCAL_DB_KEY,JSON.stringify(all)); localStorage.removeItem(PET_KEY); }catch(e){}
-  pets.map={}; return rows; }
+  const map={}; rows.forEach(x=>{ map[x.id]=all[pre+x.id]; });
+  all[sk]=sh; try{ localStorage.setItem(LOCAL_DB_KEY,JSON.stringify(all)); localStorage.setItem(PET_KEY,JSON.stringify(map)); }catch(e){}
+  pets.map=map; return rows; }
 async function sbLoadFound(){ if(!SB.client) return;
   const r=await SB.client.from('found_reports').select('id,companion_id,lat,lon,landmark,reported_at').order('reported_at',{ascending:false}).limit(50); if(r.error) return;
   SB.found=(r.data||[]).map(x=>{ const t=Date.parse(x.reported_at); return {id:'S'+x.id,kind:'found',owl:x.companion_id,t,arrive:t,lat:x.lat,lon:x.lon,lm:LMBY[x.landmark]?x.landmark:null}; });
@@ -1670,16 +1678,24 @@ function renderHome(){
       acts.appendChild(rb); li.appendChild(av); li.appendChild(tx); li.appendChild(acts); ul.appendChild(li); });
     c.appendChild(ul); body.appendChild(c);
     { const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：綁定測試流水號'));
-      t.appendChild(hEl('p','hnote','輸入測試流水號（OWL-01-990001 到 OWL-01-990020），帳號就會多一隻用這個 ID 的心伴，先是一顆蛋。寫著同一個流水號的 NFC 貼紙，孵化後就能感應打卡。'));
+      t.appendChild(hEl('p','hnote','輸入測試流水號（OWL-01-990001 到 OWL-01-990020），帳號就會多一隻用這個 ID 的心伴，先是一顆蛋。再用下面的「製作 NFC 貼紙」把牠的網址寫進貼紙，孵化後就能感應打卡。'));
       const lab=hEl('label','cifield'); lab.appendChild(document.createTextNode('測試流水號')); const inp=hEl('input'); inp.id='testSerial'; inp.className='obinput'; inp.placeholder='OWL-01-990001'; inp.autocomplete='off'; inp.spellcheck=false; lab.appendChild(inp); t.appendChild(lab);
       const go=hEl('button','bigbtn','綁定'); go.type='button'; go.addEventListener('click',()=>{ const v=inp.value.trim().toUpperCase().replace(/\s+/g,'');
         if(!/^OWL-01-99\d{4}$/.test(v)){ toast('請輸入 OWL-01-99 開頭的測試流水號'); inp.focus(); return; }
         if(pets.map[v]&&+pets.map[v].reg>0){ toast('這個流水號已經綁定在你的帳號'); return; }
         go.disabled=true; claimAny(v).then(()=>{ renameOwl(v,'測試'+v.slice(-2)); pets.current=v; toast('已綁定「測試'+v.slice(-2)+'」，先回小屋摸摸頭讓牠孵化'); renderHome(); }).catch(e=>{ go.disabled=false; toast('綁定失敗：'+sbErr(e)); }); });
       inp.addEventListener('keydown',e=>{ if(e.key==='Enter') go.click(); }); t.appendChild(go); body.appendChild(t); }
-    if(NFC.supported){ const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：製作 NFC 貼紙'));
-      t.appendChild(hEl('p','hnote','把心伴的 ID 寫進空白 NFC 貼紙（NTAG213／215），貼紙就能當成那隻心伴的實體娃娃來感應打卡。'));
-      const row=hEl('div','citags'); myOwlIds().forEach(id=>{ const b=hEl('button',null,'寫入「'+owlName(parseOwl(id))+'」'); b.type='button'; b.addEventListener('click',()=>nfcWrite(id)); row.appendChild(b); }); t.appendChild(row); body.appendChild(t); }
+    { const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：製作 NFC 貼紙'));
+      t.appendChild(hEl('p','hnote','把心伴的網址寫進空白 NFC 貼紙（NTAG213／215），貼紙就能當成那隻心伴的實體娃娃。iPhone 靠近貼紙會跳出通知，點開就會感應打卡；Android 在打卡畫面感應。'
+        +(NFC.supported?'可以直接按「寫入」。':'可以用 NFC Tools 等 App 寫入一筆「網址（URL）」紀錄，內容貼上複製的網址。')));
+      const ul=hEl('ul','taplist'); myOwlIds().forEach(id=>{ const li=hEl('li'), url=tapUrl(id);
+        const tx=hEl('div','tx'); tx.appendChild(hEl('b',null,owlName(parseOwl(id)))); const code=hEl('code',null,url); tx.appendChild(code); li.appendChild(tx);
+        const row=hEl('div','citags'); const cp=hEl('button',null,'複製網址'); cp.type='button';
+        cp.addEventListener('click',()=>{ const ok=()=>toast('已複製「'+owlName(parseOwl(id))+'」的網址');
+          if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok,()=>{ selectText(code); toast('請長按網址複製'); }); else { selectText(code); toast('請長按網址複製'); } });
+        row.appendChild(cp);
+        if(NFC.supported){ const w=hEl('button',null,'寫入貼紙'); w.type='button'; w.addEventListener('click',()=>nfcWrite(id)); row.appendChild(w); }
+        li.appendChild(row); ul.appendChild(li); }); t.appendChild(ul); body.appendChild(t); }
   }
 }
 
@@ -2247,9 +2263,9 @@ function spotField(){ const f1=hEl('label','cifield'); f1.appendChild(document.c
   s1.addEventListener('change',()=>{ ci.spot=s1.value; }); f1.appendChild(s1); return f1; }
 /* 真的 NFC（Web NFC：Android 手機的 Chrome，而且要在獨立網址開啟）與手機定位 */
 const NFC={supported:'NDEFReader' in window,ctrl:null,active:false,err:null};
-function nfcOwlId(e){ for(const rec of e.message.records){ try{ let txt='';
+function nfcOwlId(e){ for(const rec of e.message.records){ try{ let txt=''; // 文字紀錄（OWL-01-000001）或網址紀錄（…#tap=OWL-01-000001）都可以
     if(rec.recordType==='text') txt=new TextDecoder(rec.encoding||'utf-8').decode(rec.data); else if(rec.data) txt=new TextDecoder().decode(rec.data);
-    const m=txt.match(/OWL-\d{2}-\d{6}/); if(m) return m[0]; }catch(_){} } return null; }
+    const m=txt.match(/[A-Z]{3}-\d{2}-\d{6}/); if(m) return m[0]; }catch(_){} } return null; }
 async function nfcStart(){ if(!NFC.supported||NFC.ctrl) return; NFC.err=null;
   try{ const r=new NDEFReader(); NFC.ctrl=new AbortController();
     r.onreading=e=>{ if(ci.state!=='nfc') return; const id=nfcOwlId(e); if(id) ciScan(id); else toast('這不是心伴的 NFC 標籤'); };
@@ -2259,8 +2275,10 @@ async function nfcStart(){ if(!NFC.supported||NFC.ctrl) return; NFC.err=null;
   if(ci.state==='nfc') renderCi(); }
 function nfcStop(){ if(NFC.ctrl){ try{ NFC.ctrl.abort(); }catch(e){} } NFC.ctrl=null; NFC.active=false; }
 async function nfcWrite(id){ if(!NFC.supported) return; toast('把空白的 NFC 貼紙貼近手機背面…');
-  try{ const w=new NDEFReader(); await w.write({records:[{recordType:'text',data:id}]}); sfx.pop(); toast('寫好了！這張貼紙可以當成「'+owlName(parseOwl(id))+'」來感應'); }
+  try{ const w=new NDEFReader(); await w.write({records:[{recordType:'url',data:tapUrl(id)}]}); sfx.pop(); toast('寫好了！這張貼紙可以當成「'+owlName(parseOwl(id))+'」來感應'); }
   catch(e){ toast('寫入失敗：'+(e&&e.name==='NotAllowedError'?'沒有 NFC 權限':'請再試一次')); } }
+// 寫進 NFC 貼紙的網址：iPhone 感應會打開網頁；Android 在打卡畫面感應也讀得到
+function tapUrl(id){ const inClaude=!!(window.claude&&window.claude.use); return (inClaude||!/^https?:$/.test(location.protocol)?TAP_HOME:location.origin+location.pathname)+'#tap='+id; }
 const LOC={supported:'geolocation' in navigator,pos:null,err:null,watch:null,demo:false};
 function geoStart(){ if(!LOC.supported){ LOC.err='unsupported'; return; } if(LOC.watch!=null||LOC.demo) return; LOC.err=null;
   try{ LOC.watch=navigator.geolocation.watchPosition(p=>{ const first=!LOC.pos; LOC.pos={lat:p.coords.latitude,lon:p.coords.longitude,acc:Math.round(p.coords.accuracy),t:Date.now()}; if(ci.state==='nfc'){ first?renderCi():renderCiLoc(); } },
@@ -2308,10 +2326,22 @@ function nfcButton(){ const b=hEl('button','nfcbtn'); b.type='button'; b.innerHT
   const ids=myOwlIds(); if(ids.length&&ids.every(k=>O26.stageOf(myInfo(k))==='egg')){ b.classList.add('egg'); t.appendChild(hEl('small',null,'孵化成幼年後才能打卡')); }
   b.appendChild(t); b.addEventListener('click',openCheckin); return b; }
 function goVisit(v){ const q=clusters().find(c=>c.mine&&c.visits.some(x=>x.t===v.t)); closeCi(true); q?goPoint(q.id):go('planet'); }
+function selectText(el){ try{ const r=document.createRange(); r.selectNodeContents(el); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); }catch(e){} }
+// iPhone 一次只能感應一張貼紙，每感應一隻就打開一次網頁；5 分鐘內感應的會累積在同一次打卡
+const TAPSCAN_KEY='fp-tapscan';
+function tapPending(){ try{ const v=JSON.parse(localStorage.getItem(TAP_KEY)||'null'); localStorage.removeItem(TAP_KEY); if(v&&Date.now()-v.t<10*60*1000) return v.id; }catch(e){} return null; }
+function tapListGet(){ try{ const v=JSON.parse(localStorage.getItem(TAPSCAN_KEY)||'null'); if(v&&Date.now()-v.t<5*60*1000&&Array.isArray(v.ids)) return v.ids; }catch(e){} return []; }
+function tapListSave(){ try{ localStorage.setItem(TAPSCAN_KEY,JSON.stringify({t:Date.now(),ids:ci.scanned.slice()})); }catch(e){} }
+function tapListClear(){ try{ localStorage.removeItem(TAPSCAN_KEY); }catch(e){} }
+function tapHandle(id){ if(ci.state==='nfc'){ if(ci.reading){ setTimeout(()=>tapHandle(id),1000); return; } ciScan(id); return; }
+  if(ci.state) closeCi(true); if(!myOwlIds().length){ toast('先領取你的心伴，才能打卡'); return; } openCheckin();
+  tapListGet().forEach(x=>{ if(myOwlIds().includes(x)&&O26.stageOf(myInfo(x))!=='egg'&&!ci.scanned.includes(x)) ci.scanned.push(x); }); renderCi(); ciScan(id); }
+function runTap(){ if(ob.state!=='done'||!$('onboard').hidden) return; const id=tapPending(); if(id) tapHandle(id); }
+window.addEventListener('hashchange',()=>{ if(/[#&]tap=/.test(location.hash)&&tapFromUrl()){ applyView(); runTap(); } });
 function openCheckin(){ const ids=myOwlIds(); if(!ids.length){ ob.state='options'; renderOnboard(); return; }
   ci.back=document.activeElement; ci.state='nfc'; ci.scanned=[]; ci.reading=null; nfcStart(); geoStart(); renderCi(); }
 function openPostcard(v){ ci.back=document.activeElement; ci.state='view'; ci.v=v; renderCi(); }
-function closeCi(silent){ clearTimeout(ci.timer); nfcStop(); geoStop(); const h=$('ciSheet'); h.hidden=true; h.className=''; h.textContent=''; const was=ci.state; ci.state=null;
+function closeCi(silent){ clearTimeout(ci.timer); nfcStop(); geoStop(); const h=$('ciSheet'); h.hidden=true; h.className=''; h.textContent=''; const was=ci.state; ci.state=null; if(!silent&&was==='nfc') tapListClear();
   if(!silent){ if(was==='done'||was==='stamp'||was==='holiday') renderHome(); if(ci.back&&document.contains(ci.back)) ci.back.focus(); } }
 function renderCi(){
   const host=$('ciSheet'); host.hidden=false; host.className=''; host.textContent='';
@@ -2334,7 +2364,7 @@ function renderCi(){
     const loc=hEl('section','ciloccard'); loc.setAttribute('aria-label','打卡地點'); const lb=hEl('div'); lb.id='ciLoc'; loc.appendChild(lb); p.appendChild(loc);
     // NFC 狀態
     const ns=hEl('p','cinfcst'+(NFC.active?' on':''));
-    ns.textContent=!NFC.supported?'這台裝置不能讀 NFC（需要 Android 手機的 Chrome，並用測試網址開啟），先用下面的示範按鈕。'
+    ns.textContent=!NFC.supported?(window.claude&&window.claude.use?'這裡不能讀 NFC（需要用測試網址開啟），先用下面的示範按鈕。':'iPhone：鎖定畫面亮著時，把手機上緣靠近娃娃的貼紙，點跳出的通知就會感應到牠；要一起打卡，再靠近下一隻。')
       :NFC.active?'NFC 感應中：把娃娃貼近手機背面':NFC.err==='denied'?'沒有開啟 NFC 的權限（在 claude.ai 頁面裡不能用 NFC），先用示範按鈕。'
       :NFC.err==='off'?'手機的 NFC 沒有開，請到設定打開 NFC。':NFC.err?'沒辦法開啟 NFC，先用示範按鈕。':'正在開啟 NFC…';
     p.appendChild(ns);
@@ -2428,12 +2458,12 @@ function ciScan(tag){ if(ci.reading) return; ci.reading=tag; renderCi();
     if(!myOwlIds().includes(tag)){ ci.other=tag; ci.v=makeVisit(tag); ci.state='notmine'; sfx.draw(); renderCi(); return; }
     if(ci.scanned.includes(tag)){ toast(owlName(parseOwl(tag))+' 已經感應過了'); renderCi(); return; }
     if(O26.stageOf(myInfo(tag))==='egg'){ toast(owlName(parseOwl(tag))+' 還是蛋，孵化成幼年後才能打卡'); renderCi(); return; }
-    ci.scanned.push(tag); sfx.pop(); renderCi();
+    ci.scanned.push(tag); tapListSave(); sfx.pop(); renderCi();
   }); }
 // 按「打卡」：幼年以上的每一隻都記一筆（同一時間、同一位置），再播蓋章動畫
 function ciCheckin(){ const ok=ci.scanned.filter(id=>myOwlIds().includes(id)&&O26.stageOf(myInfo(id))!=='egg'); if(!ok.length) return;
   const base=makeVisit(ok[0]), vs=ok.map(id=>Object.assign({},base,{owl:id,tag:id}));
-  if(geoMode()==='wait') return; saveVisits(vs); ci.v=vs[0]; ci.vs=vs; nfcStop(); geoStop(); ci.state='stamp'; renderCi(); }
+  if(geoMode()==='wait') return; tapListClear(); saveVisits(vs); ci.v=vs[0]; ci.vs=vs; nfcStop(); geoStop(); ci.state='stamp'; renderCi(); }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('ciSheet').hidden&&!ci.reading&&ci.state!=='stamp') closeCi(); });
 
 /* ---------- 生活履歷：每隻心伴的打卡、聽聲音、猜拳、摸摸頭、感想；年底寄出年度歷程 ---------- */
@@ -2587,7 +2617,7 @@ function obPetsLoaded(){ if(ob.petsReady) return; ob.petsReady=true; clearTimeou
 const OB_PHONE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"></rect><path d="M10 18.5h4"></path><path d="M9.5 9.5a3.5 3.5 0 0 1 5 0M8 7.5a6 6 0 0 1 8 0"></path></svg>';
 function renderOnboard(){
   const host=$('onboard'); if(ob.state==='done'&&isLoggedOut()) ob.state='loggedout';
-  if(ob.state==='done'){ host.hidden=true; if(typeof renderHome==='function') applyView(); if(typeof updateBgm==='function') setTimeout(updateBgm,0); return; }
+  if(ob.state==='done'){ host.hidden=true; setTimeout(runTap,300); if(typeof renderHome==='function') applyView(); if(typeof updateBgm==='function') setTimeout(updateBgm,0); return; }
   host.hidden=false; const b=$('obBody'); b.textContent='';
   if(isLoggedOut()&&ob.state!=='noaccount'&&ob.state!=='local'&&ob.state!=='sblogin') ob.state='loggedout';
   const wm=()=>{ const w=hEl('div','obwm'); w.appendChild(hEl('b',null,'心伴')); w.appendChild(hEl('small',null,'SOUND COMPANION')); return w; };
