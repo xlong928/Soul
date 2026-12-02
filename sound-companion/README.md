@@ -37,6 +37,23 @@ GitHub Pages 是 https，所以可以用手機定位；Android 手機的 Chrome 
 - **需要網路**：領取心伴、綁定測試流水號、確認感應到的是不是別人的心伴。
 - **iPhone 注意**：Safari 會清掉 7 天以上沒打開的網站資料（包含存進手機的網頁和打卡紀錄）。出國前請在有網路時打開一次，平常也建議每週至少打開一次。
 
+## 直接打卡與實體娃娃訂購
+
+- **直接打卡**：心伴孵化後，打卡畫面有「直接打卡〔名字〕」，不用 NFC 也能打卡。
+- **訂購實體娃娃**：心伴成年後，小屋會出現「要不要訂製牠的實體打卡娃娃？」，「我的心伴」頁也有「訂購娃娃」。填收件人、手機、地址後送出（先不收錢）。
+- **通知負責人**：訂單存進資料庫 `doll_orders`，雲端函式 `doll-order-email` 用 Resend 寄信給負責人（心伴 ID、種類、名字、出生時間、NFC 寫入網址、收件資料）。寄信失敗或還沒設定時，下次打開 App 會自動補寄。
+- **改成只能用娃娃打卡**：收到娃娃後，第一次感應（Android 打卡畫面感應，或 iPhone 靠近貼紙開啟網址），這隻心伴的「直接打卡」就會消失。娃娃寄到之前仍可直接打卡。
+- **負責人後台**：Supabase SQL Editor 執行 `select * from admin.doll_orders order by ordered_at desc;`。寄出後在 `doll_orders` 表把 `status` 改成 `shipped`（可填 `shipped_at`、`tracking`），App 會顯示「已寄出」。
+- **測試**：測試流水號的心伴不檢查年齡；把手機日期調到出生後 30 個月以上就會成年，可以測訂購。
+
+### 寄信設定（Supabase → Edge Functions → Secrets）
+
+| 名稱 | 內容 |
+|---|---|
+| `RESEND_API_KEY` | Resend 的 API 金鑰（`re_` 開頭） |
+| `DOLL_ORDER_TO` | 收訂單通知的信箱；Resend 未驗證網域前，只能寄到註冊 Resend 的信箱 |
+| `DOLL_ORDER_FROM` | （選填）寄件人，預設 `心伴訂單 <onboarding@resend.dev>` |
+
 ## 雲端帳號（Supabase）
 
 獨立網址版接上 Supabase 專案「Sound Companion DB」：

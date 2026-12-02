@@ -366,6 +366,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline
 .rps button.pick{background:var(--gold);color:var(--on-color)}
 .rresult{font-size:22px;color:var(--ink)}
 .cbtns{display:flex;gap:10px;width:100%}
+.dollask{margin-top:14px;background:#FFF3C4;border-radius:16px;padding:12px;display:grid;gap:10px;text-align:left}.dollask p{margin:0;font-size:15px;line-height:1.5}
+.dollform textarea.obinput{resize:vertical;min-height:64px}.cimsg{margin:0;color:#B3261E;font-weight:700}.dollst{color:#8A5A00!important;font-weight:700}
 .cbtns .bigbtn{flex:1}
 /* 新手流程：登入 → 確認帳號 → 選項 1 取得心伴（NFC） */
 .ghost{background:none;border:0;color:var(--muted);font-size:14px;text-decoration:underline;padding:8px;min-height:40px}
@@ -1102,7 +1104,8 @@ function sbErr(e){ const m=String((e&&(e.message||e.error_description))||e||'');
 async function sbRpc(fn,args){ const r=await SB.client.rpc(fn,args||{}); if(r.error) throw r.error; return r.data; }
 function sbRowPet(r,prev){ return Object.assign({mood:70,calm:60,at:Date.now()},prev||{},{egg:r.egg_pattern|0,born:r.born_at?Date.parse(r.born_at):0,reg:Date.parse(r.registered_at)}); }
 // 用資料庫裡「我的心伴」更新這台裝置（ID、領取時間、出生時間、蛋花紋、名字以資料庫為準；心情等其他資料留在裝置）
-async function sbSync(){ const r=await SB.client.from('companions').select('id,name,egg_pattern,registered_at,born_at,status').eq('status','active'); if(r.error) throw r.error; const rows=r.data||[];
+async function sbSync(){ const out=await sbSyncCore(); await dollSync(out).catch(()=>{}); return out; }
+async function sbSyncCore(){ const r=await SB.client.from('companions').select('id,name,egg_pattern,registered_at,born_at,status,doll_activated_at').eq('status','active'); if(r.error) throw r.error; const rows=r.data||[];
   if(pets.col){ rows.forEach(x=>{ const v=sbRowPet(x,pets.map[x.id]); pets.map[x.id]=v; pets.col.doc(x.id).set(v).catch(()=>{}); if(x.name) social.names[x.id]=x.name; }); pushShared(); refreshAll(); return rows; }
   let all={}; try{ all=JSON.parse(localStorage.getItem(LOCAL_DB_KEY)||'{}')||{}; }catch(e){}
   const pre='data/users/'+SB.uid+'/nurture/owls/', ids=new Set(rows.map(x=>x.id));
@@ -1128,7 +1131,7 @@ async function sbInit(){ ob.state='loading'; renderOnboard(); try{ localStorage.
   let ses=null, failed=false; try{ const r=await withTimeout(SB.client.auth.getSession(),6000); ses=r.data&&r.data.session; if(r.error) failed=true; }catch(e){ failed=true; }
   if(/access_token=|error_description=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search);
   if(ses) sbStart(ses.user); else if(cached&&(failed||!navigator.onLine)) sbStart(cached,true); else { ob.state='sblogin'; renderOnboard(); } }
-async function sbStart(u,offline){ SB.on=true; SB.uid=u.id; SB.offline=!!offline; LOCAL_MODE=true; ob.state='loading'; renderOnboard();
+async function sbStart(u,offline){ SB.on=true; SB.uid=u.id; dollLoad(); SB.offline=!!offline; LOCAL_MODE=true; ob.state='loading'; renderOnboard();
   const name=(u.user_metadata&&u.user_metadata.name)||u.name||String(u.email||'').split('@')[0];
   try{ localStorage.setItem(SB_USER_KEY,JSON.stringify({id:u.id,email:u.email||'',name})); }catch(e){}
   if(!offline){ try{ await withTimeout(sbSync(),8000); }catch(e){ SB.offline=true; if(!sbIsNet(e)) toast('讀不到雲端的心伴資料：'+sbErr(e)); } }
@@ -1148,6 +1151,42 @@ async function sbSubmit(email,pass,name){ email=String(email||'').trim(); pass=S
     if(!r.data.session){ SB.signup=false; SB.f.pass=''; SB.msg='註冊好了！請到 '+email+' 的信箱點確認連結，再回來登入。'; renderOnboard(); return; }
     SB.f.pass=''; SB.msg=''; sbStart(r.data.session.user);
   }catch(e){ SB.busy=false; SB.msg=sbErr(e); renderOnboard(); } }
+/* ---------- 實體打卡娃娃：心伴成年後可以訂購（先不收錢）；收到娃娃、第一次感應後，這隻心伴就只能用娃娃打卡 ---------- */
+const DOLL_KEY='fp-dolls', DOLL_ASK_KEY='fp-dollask', DOLL_SHIP_KEY='fp-dollship';
+const DOLL={map:{}};
+const DOLL_STATUS={requested:'已送出訂購，等待製作',producing:'製作中',shipped:'已寄出',delivered:'已送達'};
+function dollLoad(){ try{ const all=JSON.parse(localStorage.getItem(DOLL_KEY)||'{}')||{}; DOLL.map=all[SB.uid]||{}; }catch(e){ DOLL.map={}; } }
+function dollSave(){ try{ const all=JSON.parse(localStorage.getItem(DOLL_KEY)||'{}')||{}; all[SB.uid]=DOLL.map; localStorage.setItem(DOLL_KEY,JSON.stringify(all)); }catch(e){} }
+const dollOf=id=>(SB.on&&DOLL.map[id])||{};
+const nfcOnly=id=>!!dollOf(id).activated;
+const canOrderDoll=id=>SB.on&&O26.stageOf(myInfo(id))==='adult'&&!dollOf(id).ordered;
+async function dollSync(rows){ const r=await SB.client.from('doll_orders').select('id,companion_id,status,notified_at').neq('status','cancelled'); if(r.error) throw r.error;
+  const next={}; let pending=false;
+  (rows||[]).forEach(x=>{ const prev=DOLL.map[x.id]||{}; const act=x.doll_activated_at?Date.parse(x.doll_activated_at):prev.activated||0; if(act) next[x.id]={activated:act}; });
+  (r.data||[]).forEach(o=>{ next[o.companion_id]=Object.assign(next[o.companion_id]||{},{ordered:true,status:o.status,orderNo:o.id}); if(!o.notified_at) pending=true; });
+  DOLL.map=next; dollSave(); if(pending) dollNotify(); }
+// 請負責人製作：呼叫雲端函式寄訂單通知信（沒寄成功的下次開 App 會再寄）
+function dollNotify(){ if(!SB.client||SB.offline||!navigator.onLine) return; try{ SB.client.functions.invoke('doll-order-email',{body:{}}).catch(()=>{}); }catch(e){} }
+// 收到娃娃後第一次真的感應到牠：啟用，之後只能用娃娃打卡
+function dollActivate(id){ const d=DOLL.map[id]; if(!SB.on||!d||!d.ordered||d.activated) return; d.activated=Date.now(); dollSave();
+  sbWrite('activate_doll',{p_id:id,p_at:new Date(d.activated).toISOString()}).catch(()=>{});
+  toast('感應到「'+owlName(parseOwl(id))+'」的實體娃娃了！之後請用娃娃打卡'); }
+function dollAskHidden(id){ try{ const m=JSON.parse(localStorage.getItem(DOLL_ASK_KEY)||'{}')||{}; return m[id]&&Date.now()-m[id]<7*864e5; }catch(e){ return false; } }
+function dollAskLater(id){ try{ const m=JSON.parse(localStorage.getItem(DOLL_ASK_KEY)||'{}')||{}; m[id]=Date.now(); localStorage.setItem(DOLL_ASK_KEY,JSON.stringify(m)); }catch(e){} }
+function openDollOrder(id){ if(ci.state) closeCi(true); ci.back=document.activeElement; ci.state='order'; ci.orderOwl=id; ci.orderMsg=''; ci.orderBusy=false; renderCi(); }
+async function submitDollOrder(f){ const id=ci.orderOwl, v={recipient:f.recipient.trim(),phone:f.phone.trim(),address:f.address.trim(),note:f.note.trim()};
+  const bad=m=>{ ci.orderMsg=m; ci.orderF=v; renderCi(); };
+  if(!v.recipient) return bad('請填收件人姓名');
+  if(!/^[0-9+()\- ]{6,20}$/.test(v.phone)) return bad('請填正確的手機或電話號碼');
+  if(v.address.length<5) return bad('請填完整的寄送地址');
+  if(!SB.client||SB.offline||!navigator.onLine) return bad('訂購需要網路，請連上網路後再試');
+  ci.orderBusy=true; ci.orderF=v; ci.orderMsg=''; renderCi();
+  try{ const r=await withTimeout(sbRpc('order_doll',{p_id:id,p_recipient:v.recipient,p_phone:v.phone,p_address:v.address,p_note:v.note||null}),15000);
+    DOLL.map[id]=Object.assign(DOLL.map[id]||{},{ordered:true,status:r.status,orderNo:r.id}); dollSave();
+    try{ localStorage.setItem(DOLL_SHIP_KEY,JSON.stringify({recipient:v.recipient,phone:v.phone,address:v.address})); }catch(e){}
+    dollNotify(); ci.orderBusy=false; ci.orderNo=r.id; ci.state='ordered'; sfx.pop(); renderCi();
+  }catch(e){ ci.orderBusy=false; const m=sbErr(e); bad(/check constraint/i.test(m)?'電話或地址的格式不正確，請再確認一次':m); } }
+
 // 沒網路時的資料庫動作：先存在手機排隊，連上網路後依序補送（孵化、改名、通知主人）
 function sbQueue(){ try{ const q=JSON.parse(localStorage.getItem(SBQ_KEY)||'[]'); return Array.isArray(q)?q:[]; }catch(e){ return []; } }
 function sbQueueSave(q){ try{ localStorage.setItem(SBQ_KEY,JSON.stringify(q)); }catch(e){} }
@@ -1702,7 +1741,7 @@ function renderHome(){
     const ids=myOwlIds(), c=hEl('section','hcard panel');
     if(!ids.length){ c.appendChild(hEl('p','hnote','還沒有心伴。')); body.appendChild(c); return; }
     c.appendChild(hEl('h3',null,'名字可以自己取；屬性會隨著長大慢慢揭曉。'));
-    c.appendChild(hEl('p','hrule','實體娃娃依心伴的 ID 訂製。孵化成幼年後，用同一個 ID 的娃娃感應才能打卡；好幾隻可以一起感應、一起打卡。'));
+    c.appendChild(hEl('p','hrule',SB.on?'孵化成幼年後就能直接打卡。心伴成年後可以訂購用牠的 ID 訂製的實體娃娃；收到娃娃第一次感應後，這隻心伴就只能用娃娃打卡。好幾隻可以一起打卡。':'實體娃娃依心伴的 ID 訂製。孵化成幼年後，用同一個 ID 的娃娃感應才能打卡；好幾隻可以一起感應、一起打卡。'));
     if(!SB.on){ const more=hEl('button','ghost','示範：再領一隻心伴（測試多隻一起打卡）'); more.type='button'; more.addEventListener('click',()=>{ const id=claimOwl(); const DEMO_NAMES=['阿福','圓圓','豆豆','咪咪','小米']; social.names[id]=DEMO_NAMES[(myOwlIds().length-2)%DEMO_NAMES.length]; pushShared(); toast('領到了新的心伴「'+social.names[id]+'」，先回小屋摸摸頭讓牠孵化'); pets.current=id; renderHome(); }); c.appendChild(more); }
     const ul=hEl('ul','hlist'); const mv=myVisits();
     ids.forEach((id,i)=>{ const ow=parseOwl(id), n=mv.filter(v=>(owlOfVisit(v)||{}).id===id).length, li=hEl('li','hrow');
@@ -1716,7 +1755,12 @@ function renderHome(){
         const ok=hEl('button','ract go','儲存'); ok.type='button'; const done=()=>renameOwl(id,inp.value);
         ok.addEventListener('click',done); inp.addEventListener('keydown',e=>{ if(e.key==='Enter') done(); if(e.key==='Escape') renderHome(); });
         tx.replaceChild(inp,nm); acts.replaceChild(ok,rb); inp.focus(); inp.select(); });
-      acts.appendChild(rb); li.appendChild(av); li.appendChild(tx); li.appendChild(acts); ul.appendChild(li); });
+      acts.appendChild(rb);
+      if(SB.on){ const d=dollOf(id);
+        if(d.activated) tx.appendChild(hEl('small','dollst','實體娃娃：已啟用・只能用娃娃打卡'));
+        else if(d.ordered) tx.appendChild(hEl('small','dollst','實體娃娃：'+(DOLL_STATUS[d.status]||'已訂購')+'・收到後第一次感應就會啟用'));
+        else if(pr.stage==='adult'){ const ob=hEl('button','ract go','訂購娃娃'); ob.type='button'; ob.addEventListener('click',()=>openDollOrder(id)); acts.appendChild(ob); } }
+      li.appendChild(av); li.appendChild(tx); li.appendChild(acts); ul.appendChild(li); });
     c.appendChild(ul); body.appendChild(c);
     { const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：綁定測試流水號'));
       t.appendChild(hEl('p','hnote','輸入測試流水號（OWL-01-990001 到 OWL-01-990020），帳號就會多一隻用這個 ID 的心伴，先是一顆蛋。再用下面的「製作 NFC 貼紙」把牠的網址寫進貼紙，孵化後就能感應打卡。'));
@@ -1985,6 +2029,9 @@ function petRoom(){
   const cs=hEl('div','cares');
   [['摸摸頭','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.9c0 5.4-7.5 10-7.5 10z"/></svg>',petIt],['一起聽聲音','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="7" rx="2"/><rect x="16.5" y="14" width="4.5" height="7" rx="2"/></svg>',openListen],['猜拳','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M10 9.5V4a1.5 1.5 0 0 1 3 0v6"/><path d="M13 10V6a1.5 1.5 0 0 1 3 0v6"/><path d="M16 11.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5.2-3L5 14.5a1.5 1.5 0 0 1 2.4-1.8L9 14.5"/></svg>',openRps]].forEach(([t,ic,f])=>{ const b=hEl('button','care'); b.type='button'; b.innerHTML=ic; b.appendChild(hEl('span',null,t)); b.addEventListener('click',f); cs.appendChild(b); });
   room.appendChild(cs);
+  if(canOrderDoll(id)&&!dollAskHidden(id)){ const card=hEl('div','dollask'); card.appendChild(hEl('p',null,'「'+nm+'」成年了！要不要訂製牠的實體打卡娃娃？收到娃娃後，就能帶著牠感應打卡。'));
+    const row=hEl('div','cbtns'); const later=hEl('button','bigbtn','之後再說'); later.type='button'; later.addEventListener('click',()=>{ dollAskLater(id); renderHome(); });
+    const buy=hEl('button','bigbtn gold','訂購實體娃娃'); buy.type='button'; buy.id='dollBuy'; buy.addEventListener('click',()=>openDollOrder(id)); row.appendChild(later); row.appendChild(buy); card.appendChild(row); room.appendChild(card); }
   setTimeout(()=>{ updateMeters(); updateSky(); },0);
   return room; }
 
@@ -2382,7 +2429,7 @@ function tapHandle(id){ if(ci.state==='nfc'){ if(ci.reading){ setTimeout(()=>tap
 function runTap(){ if(ob.state!=='done'||!$('onboard').hidden) return; const id=tapPending(); if(id) tapHandle(id); }
 window.addEventListener('hashchange',()=>{ if(/[#&]tap=/.test(location.hash)&&tapFromUrl()){ applyView(); runTap(); } });
 function openCheckin(){ const ids=myOwlIds(); if(!ids.length){ ob.state='options'; renderOnboard(); return; }
-  ci.back=document.activeElement; ci.state='nfc'; ci.scanned=[]; ci.reading=null; nfcStart(); geoStart(); renderCi(); }
+  ci.back=document.activeElement; ci.state='nfc'; ci.scanned=[]; ci.via={}; ci.reading=null; nfcStart(); geoStart(); renderCi(); }
 function openPostcard(v){ ci.back=document.activeElement; ci.state='view'; ci.v=v; renderCi(); }
 function closeCi(silent){ clearTimeout(ci.timer); nfcStop(); geoStop(); const h=$('ciSheet'); h.hidden=true; h.className=''; h.textContent=''; const was=ci.state; ci.state=null; if(!silent&&was==='nfc') tapListClear();
   if(!silent){ if(was==='done'||was==='stamp'||was==='holiday') renderHome(); if(ci.back&&document.contains(ci.back)) ci.back.focus(); } }
@@ -2410,13 +2457,21 @@ function renderCi(){
     ns.textContent=!NFC.supported?(window.claude&&window.claude.use?'這裡不能讀 NFC（需要用測試網址開啟），先用下面的示範按鈕。':'iPhone：鎖定畫面亮著時，把手機上緣靠近娃娃的貼紙，點跳出的通知就會感應到牠；要一起打卡，再靠近下一隻。')
       :NFC.active?'NFC 感應中：把娃娃貼近手機背面':NFC.err==='denied'?'沒有開啟 NFC 的權限（在 claude.ai 頁面裡不能用 NFC），先用示範按鈕。'
       :NFC.err==='off'?'手機的 NFC 沒有開，請到設定打開 NFC。':NFC.err?'沒辦法開啟 NFC，先用示範按鈕。':'正在開啟 NFC…';
+    if(SB.on) ns.textContent=ns.textContent.replace('先用示範按鈕','可以用下面的「直接打卡」');
     p.appendChild(ns);
-    // 示範：用按鈕代替 NFC 感應
+    // 雲端帳號：還沒有實體娃娃（或還沒收到）的心伴可以直接打卡；第一次感應到娃娃後只能用娃娃
+    if(SB.on){ const ids=myOwlIds().filter(id=>O26.stageOf(myInfo(id))!=='egg');
+      if(ids.length){ const d=hEl('section','cidemo'); d.appendChild(hEl('b',null,'還沒有實體娃娃？可以直接打卡'));
+        const tags=hEl('div','citags'); ids.filter(id=>!nfcOnly(id)).forEach(id=>{ const b=hEl('button',null,'直接打卡「'+owlName(parseOwl(id))+'」'); b.type='button'; b.disabled=reading||ci.scanned.includes(id); b.addEventListener('click',()=>ciScan(id,'direct')); tags.appendChild(b); });
+        if(tags.children.length) d.appendChild(tags);
+        const only=ids.filter(nfcOnly); if(only.length) d.appendChild(hEl('p','cinote',owlNames(only)+' 已經有實體娃娃，請感應娃娃打卡。'));
+        p.appendChild(d); } }
+    // 示範：用按鈕代替 NFC 感應（claude.ai 版與本機測試模式）
     const demo=document.createElement('details'); demo.className='cidemo'; if(!NFC.active) demo.open=true;
     const sm=document.createElement('summary'); sm.textContent=NFC.active?'沒有娃娃？用示範按鈕感應':'示範感應（正式版由娃娃的 NFC 決定）'; demo.appendChild(sm);
-    const tags=hEl('div','citags'); myOwlIds().filter(id=>O26.stageOf(myInfo(id))!=='egg').forEach(id=>{ const b=hEl('button',null,'感應「'+owlName(parseOwl(id))+'」'); b.type='button'; b.disabled=reading; b.addEventListener('click',()=>ciScan(id)); tags.appendChild(b); });
-    const ob=hEl('button','other','感應別人的心伴'); ob.type='button'; ob.disabled=reading; ob.addEventListener('click',()=>ciScan(otherOwlId())); tags.appendChild(ob);
-    demo.appendChild(tags); p.appendChild(demo);
+    const tags=hEl('div','citags'); myOwlIds().filter(id=>O26.stageOf(myInfo(id))!=='egg').forEach(id=>{ const b=hEl('button',null,'感應「'+owlName(parseOwl(id))+'」'); b.type='button'; b.disabled=reading; b.addEventListener('click',()=>ciScan(id,'demo')); tags.appendChild(b); });
+    const ob=hEl('button','other','感應別人的心伴'); ob.type='button'; ob.disabled=reading; ob.addEventListener('click',()=>ciScan(otherOwlId(),'demo')); tags.appendChild(ob);
+    demo.appendChild(tags); if(!SB.on) p.appendChild(demo);
     const ok=ci.scanned;
     const waitGeo=geoMode()==='wait';
     const go1=btn(waitGeo&&ok.length?'正在取得定位…':ok.length?'打卡（'+ok.length+' 隻）':'打卡','gold',ciCheckin); go1.style.width='100%'; go1.disabled=reading||!ok.length||waitGeo; p.appendChild(go1);
@@ -2451,6 +2506,24 @@ function renderCi(){
   if(ci.state==='hview'){ const c=ci.hc, p=hEl('div','csheet panel'); const h=hEl('h2',null,holTitle(c)); h.id='ciTitle'; p.appendChild(h);
     const fc=flipCard(c); fc.style.width='100%'; fc.style.boxSizing='border-box'; p.appendChild(fc); p.appendChild(hEl('p','fliphint','點明信片可以翻面'));
     const row=hEl('div','cbtns'); row.appendChild(btn('翻面','',()=>fc.click())); const x=btn('關閉','gold',()=>closeCi()); row.appendChild(x); p.appendChild(row); host.appendChild(p); setTimeout(()=>x.focus(),0); return; }
+  if(ci.state==='order'){ const id=ci.orderOwl, nm=owlName(parseOwl(id)), f=ci.orderF||(()=>{ try{ return JSON.parse(localStorage.getItem(DOLL_SHIP_KEY)||'null')||{}; }catch(e){ return {}; } })();
+    const p=hEl('div','csheet panel dollform'); const w=hEl('div','who'); w.innerHTML=O26.art(myInfo(id),110,'-0.3s','happy'); p.appendChild(w);
+    const h=hEl('h2',null,'訂購「'+nm+'」的實體打卡娃娃'); h.id='ciTitle'; p.appendChild(h);
+    const em=(sbCachedUser()||{}).email;
+    p.appendChild(hEl('p',null,'娃娃會依「'+nm+'」的 ID（'+id+'）訂製，裡面的 NFC 晶片就是牠。現在送出不會收費，我們會用你的帳號 email'+(em?'（'+em+'）':'')+'聯絡付款和寄送。'));
+    const field=(label,key,type,ac,max)=>{ const lab=hEl('label','cifield'); lab.appendChild(document.createTextNode(label)); const i=hEl(type==='area'?'textarea':'input'); if(type!=='area') i.type=type; i.className='obinput'; i.id='doll-'+key; i.autocomplete=ac; i.maxLength=max; i.value=f[key]||''; i.disabled=ci.orderBusy; lab.appendChild(i); p.appendChild(lab); return i; };
+    const fr=field('收件人姓名','recipient','text','name',40), fp=field('手機','phone','tel','tel',20), fa=field('寄送地址','address','area','street-address',200), fn=field('備註（選填）','note','text','off',200);
+    fa.rows=2;
+    p.appendChild(hEl('p','cinote','收到娃娃後，第一次感應娃娃打卡，「直接打卡」就會關閉，之後「'+nm+'」只能用娃娃打卡。'));
+    if(ci.orderMsg){ const m=hEl('p','cimsg',ci.orderMsg); m.setAttribute('role','alert'); p.appendChild(m); }
+    const row=hEl('div','cbtns'); const go=btn(ci.orderBusy?'送出中…':'送出訂購','gold',()=>submitDollOrder({recipient:fr.value,phone:fp.value,address:fa.value,note:fn.value})); go.id='dollGo'; go.disabled=ci.orderBusy;
+    row.appendChild(btn('取消','',()=>closeCi())); row.appendChild(go); p.appendChild(row);
+    host.appendChild(p); if(!ci.orderBusy) setTimeout(()=>{ const e=[fr,fp,fa].find(i=>!i.value)||go; e.focus(); },0); return; }
+  if(ci.state==='ordered'){ const id=ci.orderOwl, nm=owlName(parseOwl(id)), p=hEl('div','csheet panel');
+    const w=hEl('div','who'); w.innerHTML=O26.art(myInfo(id),110,'-0.3s','happy'); p.appendChild(w);
+    const h=hEl('h2',null,'已送出訂購！'); h.id='ciTitle'; p.appendChild(h);
+    p.appendChild(hEl('p',null,'訂單編號 #'+ci.orderNo+'。我們收到後會用 email 聯絡你付款和寄送。娃娃寄到之前，「'+nm+'」還是可以直接打卡；收到後第一次感應娃娃，就會改成只能用娃娃打卡。'));
+    const ok=btn('好','gold',()=>{ closeCi(); renderHome(); }); ok.style.width='100%'; p.appendChild(ok); host.appendChild(p); setTimeout(()=>ok.focus(),0); return; }
   if(ci.state==='logout'){ const p=hEl('div','csheet panel'); const h=hEl('h2',null,'要登出嗎？'); h.id='ciTitle'; p.appendChild(h);
     p.appendChild(hEl('p',null,'登出後會回到登入畫面。'+(ob.name?'「'+ob.name+'」':'這個帳號')+'的心伴、足跡、明信片和信件都會留在帳號裡，下次登入就能繼續。'));
     const row=hEl('div','cbtns'); const no=btn('取消','gold',()=>closeCi()); row.appendChild(no); row.appendChild(btn('登出','',doLogout)); p.appendChild(row);
@@ -2494,20 +2567,22 @@ function saveVisit(v,batch){
   store.items[city]=p; saveLocal(); if(store.col) store.col.doc(city).set(p).catch(()=>toast('打卡沒有存起來，請檢查網路後再試'));
   if(!batch){ setSync(); refreshAll(); pushShared(); } }
 // 感應一隻：帳號的心伴 → 加進「這次感應到的心伴」；不是 → 問要不要通知主人
-function ciScan(tag){ if(ci.reading) return; ci.reading=tag; renderCi();
+function ciScan(tag,via){ via=via||'nfc'; if(ci.reading) return;
+  if(via==='direct'&&nfcOnly(tag)){ toast(owlName(parseOwl(tag))+' 已經有實體娃娃，請感應娃娃打卡'); return; }
+  ci.reading=tag; renderCi();
   // 雲端帳號：裝置上沒有這隻時，問資料庫是不是我的（可能是剛在別台裝置領的）
   const look=SB.on&&!myOwlIds().includes(tag)?(!SB.client||SB.offline||!navigator.onLine)?Promise.resolve('offline'):withTimeout(sbRpc('check_companion',{p_id:tag}),10000).then(st=>st==='mine'?sbSync().then(()=>st):st).catch(()=>'error'):Promise.resolve(null);
-  clearTimeout(ci.timer); Promise.all([look,new Promise(r=>{ ci.timer=setTimeout(r,900); })]).then(([st])=>{ if(ci.state!=='nfc'||ci.reading!==tag) return; ci.reading=null;
+  clearTimeout(ci.timer); Promise.all([look,new Promise(r=>{ ci.timer=setTimeout(r,via==='direct'?250:900); })]).then(([st])=>{ if(ci.state!=='nfc'||ci.reading!==tag) return; ci.reading=null;
     if(st==='offline'){ toast('目前沒有網路，沒辦法確認這隻心伴是誰的。如果是你的心伴，請在有網路時打開一次，讓手機記住牠'); renderCi(); return; }
     if(st==='error'){ toast('連不上資料庫，沒辦法確認這隻心伴，請再感應一次'); renderCi(); return; }
     if(!myOwlIds().includes(tag)){ ci.other=tag; ci.v=makeVisit(tag); ci.state='notmine'; sfx.draw(); renderCi(); return; }
     if(ci.scanned.includes(tag)){ toast(owlName(parseOwl(tag))+' 已經感應過了'); renderCi(); return; }
     if(O26.stageOf(myInfo(tag))==='egg'){ toast(owlName(parseOwl(tag))+' 還是蛋，孵化成幼年後才能打卡'); renderCi(); return; }
-    ci.scanned.push(tag); tapListSave(); sfx.pop(); renderCi();
+    ci.scanned.push(tag); (ci.via=ci.via||{})[tag]=via; if(via==='nfc') dollActivate(tag); tapListSave(); sfx.pop(); renderCi();
   }); }
 // 按「打卡」：幼年以上的每一隻都記一筆（同一時間、同一位置），再播蓋章動畫
 function ciCheckin(){ const ok=ci.scanned.filter(id=>myOwlIds().includes(id)&&O26.stageOf(myInfo(id))!=='egg'); if(!ok.length) return;
-  const base=makeVisit(ok[0]), vs=ok.map(id=>Object.assign({},base,{owl:id,tag:id}));
+  const base=makeVisit(ok[0]), vs=ok.map(id=>Object.assign({},base,{owl:id,tag:id,via:(ci.via&&ci.via[id])||'nfc'}));
   if(geoMode()==='wait') return; tapListClear(); saveVisits(vs); ci.v=vs[0]; ci.vs=vs; nfcStop(); geoStop(); ci.state='stamp'; renderCi(); }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('ciSheet').hidden&&!ci.reading&&ci.state!=='stamp') closeCi(); });
 
