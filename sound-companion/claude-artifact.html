@@ -1777,25 +1777,6 @@ function renderHome(){
           else say('寄信失敗（Resend 回覆'+(d.status?' '+d.status:'')+'）：'+(d.message||d.error||'未知的錯誤'));
         }catch(e){ say('寄信失敗：'+sbErr(e)); } finally{ go.disabled=false; go.textContent='寄測試信'; } });
       t.appendChild(go); t.appendChild(out); body.appendChild(t); }
-    { const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：綁定測試流水號'));
-      t.appendChild(hEl('p','hnote','輸入測試流水號（OWL-01-990001 到 OWL-01-990020），帳號就會多一隻用這個 ID 的心伴，先是一顆蛋。再用下面的「製作 NFC 貼紙」把牠的網址寫進貼紙，孵化後就能感應打卡。'));
-      const lab=hEl('label','cifield'); lab.appendChild(document.createTextNode('測試流水號')); const inp=hEl('input'); inp.id='testSerial'; inp.className='obinput'; inp.placeholder='OWL-01-990001'; inp.autocomplete='off'; inp.spellcheck=false; lab.appendChild(inp); t.appendChild(lab);
-      const go=hEl('button','bigbtn','綁定'); go.type='button'; go.addEventListener('click',()=>{ const v=inp.value.trim().toUpperCase().replace(/\s+/g,'');
-        if(!/^OWL-01-99\d{4}$/.test(v)){ toast('請輸入 OWL-01-99 開頭的測試流水號'); inp.focus(); return; }
-        if(pets.map[v]&&+pets.map[v].reg>0){ toast('這個流水號已經綁定在你的帳號'); return; }
-        go.disabled=true; claimAny(v).then(()=>{ renameOwl(v,'測試'+v.slice(-2)); pets.current=v; toast('已綁定「測試'+v.slice(-2)+'」，先回小屋摸摸頭讓牠孵化'); renderHome(); }).catch(e=>{ go.disabled=false; toast('綁定失敗：'+sbErr(e)); }); });
-      inp.addEventListener('keydown',e=>{ if(e.key==='Enter') go.click(); }); t.appendChild(go); body.appendChild(t); }
-    { const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：製作 NFC 貼紙'));
-      t.appendChild(hEl('p','hnote','把心伴的網址寫進空白 NFC 貼紙（NTAG213／215），貼紙就能當成那隻心伴的實體娃娃。iPhone 靠近貼紙會跳出通知，點開就會感應打卡；Android 在打卡畫面感應。'
-        +(NFC.supported?'可以直接按「寫入」。':'可以用 NFC Tools 等 App 寫入一筆「網址（URL）」紀錄，內容貼上複製的網址。')));
-      const ul=hEl('ul','taplist'); myOwlIds().forEach(id=>{ const li=hEl('li'), url=tapUrl(id);
-        const tx=hEl('div','tx'); tx.appendChild(hEl('b',null,owlName(parseOwl(id)))); const code=hEl('code',null,url); tx.appendChild(code); li.appendChild(tx);
-        const row=hEl('div','citags'); const cp=hEl('button',null,'複製網址'); cp.type='button';
-        cp.addEventListener('click',()=>{ const ok=()=>toast('已複製「'+owlName(parseOwl(id))+'」的網址');
-          if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok,()=>{ selectText(code); toast('請長按網址複製'); }); else { selectText(code); toast('請長按網址複製'); } });
-        row.appendChild(cp);
-        if(NFC.supported){ const w=hEl('button',null,'寫入貼紙'); w.type='button'; w.addEventListener('click',()=>nfcWrite(id)); row.appendChild(w); }
-        li.appendChild(row); ul.appendChild(li); }); t.appendChild(ul); body.appendChild(t); }
   }
 }
 
