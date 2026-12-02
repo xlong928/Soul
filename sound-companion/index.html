@@ -1807,8 +1807,14 @@ const LINE_MS=5*60*1000;
 function healLine(egg){ const slot=Math.floor(Date.now()/LINE_MS), per=skyPeriod();
   const pool=(egg?HEAL_EGG:HEAL).concat(egg?[]:per==='night'||per==='dawn'?HEAL_NIGHT:per==='morning'?HEAL_MORNING:[]);
   const step=pool.length%7?7:5; return pool[(slot*step)%pool.length]; }
+// 成年後沒帶牠出門（按鍵直接打卡）：之後 24 小時，牠會在小屋說話；用娃娃一起打卡就恢復
+const LEFT_LINES=['我沒有去{p}……你是不是忘記帶我了？','你自己去{p}，沒帶我。','哭哭，{p}好玩嗎？我也想去','下次去{p}，記得帶我一起去喔！','我一直在家等你回來……','聽說{p}很漂亮，可惜我沒看到'];
+function leftBehindLine(id){ const vs=myVisits().filter(v=>(owlOfVisit(v)||{}).id===id); const last=vs[vs.length-1];
+  if(!last||!last.absent||Date.now()-last.t>DAY) return null; const pl=PC.placeOf(last), name=pl.lm?pl.lm.zh:pl.city.zh;
+  const slot=Math.floor(Date.now()/LINE_MS); return LEFT_LINES[slot%LEFT_LINES.length].replace('{p}',name); }
 function moodLine(id,r){
   if(r.stage==='egg') return r.calm<40?'蛋有點涼涼的，摸摸它吧':healLine(true);
+  const left=leftBehindLine(id); if(left) return left;
   if(r.mood<40&&r.calm<40) return '好想你，陪我一下好嗎？';
   if(r.calm<40) return '有點緊張，想和你一起聽聲音';
   if(r.mood<40) return '有點悶，想跟你玩猜拳';
@@ -2158,7 +2164,7 @@ function owlGroup(list,t){ if(!list.length) return ''; const n=Math.min(list.len
   return s; }
 // v = 一筆打卡 {t,lat,lon,lm,owl}；明信片版（300×200，有心伴和郵戳）
 function card(v,owls){ const pl=placeOf(v), h=new Date(v.t).getHours()+new Date(v.t).getMinutes()/60, k=sky(h), id='pcg'+(++pcN), type=pl.scene?pl.scene.type:'city';
-  const list=(owls&&owls.length?owls:[(owlOfVisit(v)||{}).id]).filter(Boolean);
+  const list=(Array.isArray(owls)?owls:[(owlOfVisit(v)||{}).id]).filter(Boolean);
   const title=(pl.lm?pl.lm.zh+'・':'')+pl.city.zh;
   return '<svg class="pcsvg" viewBox="0 0 300 200" role="img" aria-label="'+title+' 的明信片"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+k.top+'"/><stop offset="1" stop-color="'+k.bot+'"/></linearGradient>'
     +'<clipPath id="'+id+'c"><rect width="300" height="200" rx="6"/></clipPath></defs><g clip-path="url(#'+id+'c)"><rect width="300" height="200" fill="url(#'+id+')"/>'
@@ -2378,8 +2384,10 @@ function makeVisit(owlId){ if(geoMode()==='gps'){ const {lat,lon,acc}=LOC.pos;
 // 示範用：別人的心伴娃娃的 ID（先找朋友或示範帳號的心伴）
 function otherOwlId(){ const mine=new Set(myOwlIds()); for(const p of people()){ const o=personOwl(p); if(o&&!mine.has(o.id)) return o.id; } return 'OWL-01-'+String(1+Math.floor(Math.random()*999998)).padStart(6,'0'); }
 // 同一次打卡（同一個時間）一起感應的心伴，合成一張明信片
-function visitGroups(){ if(isSample()) return []; const m=new Map(); myVisits().forEach(v=>{ const g=m.get(v.t); const id=(owlOfVisit(v)||{}).id; if(g){ if(id&&!g.owls.includes(id)) g.owls.push(id); } else m.set(v.t,{kind:'visit',t:v.t,v,owls:id?[id]:[]}); }); return [...m.values()]; }
-const groupOwls=v=>{ const g=visitGroups().find(x=>x.t===v.t); return g?g.owls:[(owlOfVisit(v)||{}).id].filter(Boolean); };
+function visitGroups(){ if(isSample()) return []; const m=new Map(); myVisits().forEach(v=>{ let g=m.get(v.t); if(!g){ g={kind:'visit',t:v.t,v,owls:[],absent:[]}; m.set(v.t,g); } const id=(owlOfVisit(v)||{}).id; if(!id) return; const list=v.absent?g.absent:g.owls; if(!list.includes(id)) list.push(id); }); return [...m.values()]; }
+const groupOwls=v=>{ const g=visitGroups().find(x=>x.t===v.t); return g?g.owls:(v.absent?[]:[(owlOfVisit(v)||{}).id].filter(Boolean)); };
+const groupAbsent=v=>{ const g=visitGroups().find(x=>x.t===v.t); return g?g.absent:(v.absent?[(owlOfVisit(v)||{}).id].filter(Boolean):[]); };
+const pcCaption=(og,ab,pl)=>(og.length?owlNames(og)+' 在 ':'')+(pl.lm?pl.lm.zh:pl.city.zh)+(ab.length?'・'+owlNames(ab)+'沒有跟去':'');
 const owlNames=ids=>ids.map(id=>owlName(parseOwl(id))).join('、');
 const postcards=()=>visitGroups().concat(HOL.cards()).sort((a,b)=>b.t-a.t);
 // 節日明信片可以翻面：正面插畫，背面祝福語
@@ -2449,6 +2457,7 @@ function renderCi(){
       if(ids.length){ const d=hEl('section','cidemo'); d.appendChild(hEl('b',null,'還沒有實體娃娃？可以直接打卡'));
         const tags=hEl('div','citags'); ids.filter(id=>!nfcOnly(id)).forEach(id=>{ const b=hEl('button',null,'直接打卡「'+owlName(parseOwl(id))+'」'); b.type='button'; b.disabled=reading||ci.scanned.includes(id); b.addEventListener('click',()=>ciScan(id,'direct')); tags.appendChild(b); });
         if(tags.children.length) d.appendChild(tags);
+        const grown=ids.filter(id=>!nfcOnly(id)&&O26.stageOf(myInfo(id))==='adult'); if(grown.length) d.appendChild(hEl('p','cinote',owlNames(grown)+' 已經長大了。直接打卡代表沒帶牠出門，明信片裡不會有牠。'));
         const only=ids.filter(nfcOnly); if(only.length) d.appendChild(hEl('p','cinote',owlNames(only)+' 已經有實體娃娃，請感應娃娃打卡。'));
         p.appendChild(d); } }
     // 示範：用按鈕代替 NFC 感應（claude.ai 版與本機測試模式）
@@ -2525,22 +2534,23 @@ function renderCi(){
     const h=hEl('h2',null,'已經通知主人了'); h.id='ciTitle'; p.appendChild(h);
     p.appendChild(hEl('p',null,'主人會在信箱收到這隻心伴現在的位置：'+(pl.lm?pl.lm.zh+'・':'')+pl.city.zh+'（'+fmtDT(v.t)+'）。謝謝你幫忙！'));
     const ok=btn('知道了','gold',()=>{ ci.state='nfc'; renderCi(); }); ok.style.width='100%'; p.appendChild(ok); host.appendChild(p); setTimeout(()=>ok.focus(),0); return; }
-  if(ci.state==='done'){ const v=ci.v, og=ci.vs.map(x=>x.owl), bd=PC.backdrop(v), pl=PC.placeOf(v), nm=owlNames(og);
+  if(ci.state==='done'){ const v=ci.v, og=ci.vs.filter(x=>!x.absent).map(x=>x.owl), ab=ci.vs.filter(x=>x.absent).map(x=>x.owl), bd=PC.backdrop(v), pl=PC.placeOf(v), nm=owlNames(og);
     host.className='done'; host.style.setProperty('--ciTop',bd.top); host.style.setProperty('--ciBot',bd.bot); host.style.setProperty('--ciGround',bd.ground);
     const bg=hEl('div','cibg'); bg.innerHTML=bd.svg; host.appendChild(bg);
     const wrap=hEl('div','cidone');
     const st=hEl('h2','cistamp'); st.id='ciTitle'; st.innerHTML=CHECK_ICON; st.appendChild(document.createTextNode('打卡成功！')); wrap.appendChild(st);
     const plc=hEl('div','ciplace'); plc.appendChild(hEl('b',null,(pl.lm?pl.lm.zh+'・':'')+pl.city.zh)); plc.appendChild(hEl('small',null,fmtDT(v.t))); wrap.appendChild(plc);
     if(og.length>1) wrap.appendChild(hEl('div','cinew',og.length+' 隻心伴一起打卡：'+nm));
+    if(ab.length) wrap.appendChild(hEl('div','cinew',owlNames(ab)+' 已經長大，這次沒有跟你出門，明信片裡只有風景。帶著實體娃娃去，牠就會一起入鏡。'));
     wrap.appendChild(hEl('div','cispacer'));
     const cd=hEl('section','cicard panel'); cd.setAttribute('aria-label','收到的明信片'); cd.appendChild(hEl('h3',null,'收到一張明信片'));
-    const pc=hEl('div','pcard'); pc.innerHTML=PC.card(v,og)+'<div class="pseal"><b>打卡</b></div><div class="pccap"><b>'+nm+' 在 '+(pl.lm?pl.lm.zh:pl.city.zh)+'</b><span>'+fmtDT(v.t)+'</span></div>'; cd.appendChild(pc);
+    const pc=hEl('div','pcard'); pc.innerHTML=PC.card(v,og)+'<div class="pseal"><b>打卡</b></div><div class="pccap"><b>'+pcCaption(og,ab,pl)+'</b><span>'+fmtDT(v.t)+'</span></div>'; cd.appendChild(pc);
     const row=hEl('div','cbtns'); const keep=btn('收下明信片','gold',()=>closeCi()); row.appendChild(keep); row.appendChild(btn('看明信片冊','',()=>{ closeCi(true); go('cards'); })); cd.appendChild(row);
     wrap.appendChild(cd); host.appendChild(wrap);
     clearTimeout(ci.timer); ci.timer=setTimeout(()=>{ sfx.card(); keep.focus({preventScroll:true}); },reduceMotion?0:1500); return; }
-  if(ci.state==='view'){ const v=ci.v, pl=PC.placeOf(v), og=groupOwls(v), nm=owlNames(og), p=hEl('div','csheet panel');
+  if(ci.state==='view'){ const v=ci.v, pl=PC.placeOf(v), og=groupOwls(v), ab=groupAbsent(v), nm=owlNames(og), p=hEl('div','csheet panel');
     const h=hEl('h2',null,(pl.lm?pl.lm.zh+'・':'')+pl.city.zh); h.id='ciTitle'; p.appendChild(h);
-    const pc=hEl('div','pcard'); pc.style.width='100%'; pc.style.boxSizing='border-box'; pc.innerHTML=PC.card(v,og)+'<div class="pccap"><b>'+nm+' 在 '+(pl.lm?pl.lm.zh:pl.city.zh)+'</b><span>'+fmtDT(v.t)+'</span></div>'; p.appendChild(pc);
+    const pc=hEl('div','pcard'); pc.style.width='100%'; pc.style.boxSizing='border-box'; pc.innerHTML=PC.card(v,og)+'<div class="pccap"><b>'+pcCaption(og,ab,pl)+'</b><span>'+fmtDT(v.t)+'</span></div>'; p.appendChild(pc);
     const row=hEl('div','cbtns'); row.appendChild(btn('去足跡星球','',()=>goVisit(v))); const x=btn('關閉','gold',()=>closeCi()); row.appendChild(x); p.appendChild(row);
     host.appendChild(p); setTimeout(()=>x.focus(),0); return; }
 }
@@ -2567,7 +2577,9 @@ function ciScan(tag,via){ via=via||'nfc'; if(ci.reading) return;
   }); }
 // 按「打卡」：幼年以上的每一隻都記一筆（同一時間、同一位置），再播蓋章動畫
 function ciCheckin(){ const ok=ci.scanned.filter(id=>myOwlIds().includes(id)&&O26.stageOf(myInfo(id))!=='egg'); if(!ok.length) return;
-  const base=makeVisit(ok[0]), vs=ok.map(id=>Object.assign({},base,{owl:id,tag:id,via:(ci.via&&ci.via[id])||'nfc'}));
+  const base=makeVisit(ok[0]), vs=ok.map(id=>{ const via=(ci.via&&ci.via[id])||'nfc', v=Object.assign({},base,{owl:id,tag:id,via});
+    // 成年的心伴用按鍵直接打卡＝沒有帶牠出門：明信片裡只有風景，回家後牠會說話
+    if(via==='direct'&&O26.stageOf(myInfo(id))==='adult') v.absent=true; return v; });
   if(geoMode()==='wait') return; tapListClear(); saveVisits(vs); ci.v=vs[0]; ci.vs=vs; nfcStop(); geoStop(); ci.state='stamp'; renderCi(); }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('ciSheet').hidden&&!ci.reading&&ci.state!=='stamp') closeCi(); });
 
