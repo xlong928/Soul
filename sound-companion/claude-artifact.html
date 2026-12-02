@@ -1245,7 +1245,7 @@ const SAMPLE=(function(){ const now=Date.now(), D=864e5, out={};
     const p=out[r[0]]||{count:0,first:t,last:0,visits:[]}; p.count++; p.first=Math.min(p.first,t); p.last=Math.max(p.last,t); p.visits.push(v); p.visits.sort((a,b)=>a.t-b.t); out[r[0]]=p; });
   return out; })();
 function mulberryS(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
-const isSample=()=>Object.keys(store.items).length===0;
+const isSample=()=>false; // 示範足跡已移除（2026-12-02）
 const data=()=>isSample()?SAMPLE:store.items;
 const unlocked=c=>!!(c&&data()[c.id]);
 const lmOpen=l=>!!l&&visitedLms().has(l.id);
@@ -1751,21 +1751,6 @@ function renderHome(){
         else if(pr.stage==='adult'){ const ob=hEl('button','ract go','訂購娃娃'); ob.type='button'; ob.addEventListener('click',()=>openDollOrder(id)); acts.appendChild(ob); } }
       li.appendChild(av); li.appendChild(tx); li.appendChild(acts); ul.appendChild(li); });
     c.appendChild(ul); body.appendChild(c);
-    if(SB.on){ const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：寄測試訂單信'));
-      t.appendChild(hEl('p','hnote','寄一封範例訂單信到負責人的信箱，確認「訂購實體娃娃」的通知信寄得出去。不會建立真的訂單。'));
-      const go=hEl('button','bigbtn','寄測試信'); go.type='button'; go.id='mailTest'; const out=hEl('p','hnote'); out.id='mailTestOut'; out.setAttribute('role','status');
-      const say=m=>{ out.textContent=m; toast(m); };
-      go.addEventListener('click',async()=>{ if(!SB.client||SB.offline||!navigator.onLine){ say('寄測試信需要網路，請連上網路後再試'); return; }
-        go.disabled=true; go.textContent='寄送中…'; out.textContent='';
-        try{ const res=await withTimeout(SB.client.functions.invoke('doll-order-email',{body:{test:true}}),20000); let d=res.data;
-          if(res.error){ try{ d=await res.error.context.json(); }catch(e){ d=null; } if(!d) throw res.error; }
-          if(d.sent) say('測試信已寄出到 '+(d.to||[]).join('、')+'，請到信箱收信（也看看垃圾郵件匣）。');
-          else if(d.reason==='not_configured') say('還沒設定寄信：請在 Supabase 的 Edge Function Secrets 填 RESEND_API_KEY 和 DOLL_ORDER_TO。');
-          else if(d.reason==='too_many') say('測試信 10 分鐘內最多寄 3 封，請稍後再試。');
-          else if(d.reason==='bad_to') say(d.swapped?'寄信設定好像填反了：DOLL_ORDER_TO 要填收件信箱，RESEND_API_KEY 要填 re_ 開頭的金鑰。':'DOLL_ORDER_TO 裡找不到正確的 email，請在 Supabase 重新填一次收件信箱（例如 name@gmail.com）。');
-          else say('寄信失敗（Resend 回覆'+(d.status?' '+d.status:'')+'）：'+(d.message||d.error||'未知的錯誤'));
-        }catch(e){ say('寄信失敗：'+sbErr(e)); } finally{ go.disabled=false; go.textContent='寄測試信'; } });
-      t.appendChild(go); t.appendChild(out); body.appendChild(t); }
   }
 }
 
@@ -2372,8 +2357,11 @@ function renderCiLoc(){ const box=$('ciLoc'); if(!box) return; box.textContent='
   const link=(t,f)=>{ const a=hEl('button','cilink',t); a.type='button'; a.addEventListener('click',f); return a; };
   if(m==='gps'){ const pl=PC.placeOf({lat:LOC.pos.lat,lon:LOC.pos.lon,lm:null}); const r=hEl('div','ciloc');
     r.appendChild(hEl('span',null,'目前位置')); r.appendChild(hEl('b',null,(pl.lm?pl.lm.zh+'・':'')+pl.city.zh)); r.appendChild(hEl('small',null,'手機定位・誤差約 '+LOC.pos.acc+' 公尺')); box.appendChild(r);
-    box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
-  if(m==='wait'){ box.appendChild(hEl('p','ciwait',navigator.onLine?'正在取得手機定位…':'正在取得手機定位…目前沒有網路，定位可能要等一兩分鐘，請到戶外空曠的地方。')); box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
+    if(!SB.on) box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
+  if(m==='wait'){ box.appendChild(hEl('p','ciwait',navigator.onLine?'正在取得手機定位…':'正在取得手機定位…目前沒有網路，定位可能要等一兩分鐘，請到戶外空曠的地方。')); if(!SB.on) box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
+  // 雲端帳號：一定要用手機定位打卡，沒有示範地點
+  if(SB.on){ box.appendChild(hEl('p','cinote',LOC.err==='denied'?'需要手機定位才能打卡。請到手機設定允許瀏覽器使用定位，再重新打開打卡畫面。':LOC.err==='unsupported'?'這台裝置不能定位，沒辦法打卡。':'暫時取不到定位，請到戶外空曠的地方再試一次。'));
+    if(LOC.supported&&LOC.err!=='denied') box.appendChild(link('重新定位',()=>{ LOC.err=null; geoStart(); renderCi(); })); return; }
   if(LOC.err&&!LOC.demo) box.appendChild(hEl('p','cinote',LOC.err==='denied'?'沒有定位權限（在 claude.ai 頁面裡無法使用定位），先用示範地點。':LOC.err==='unsupported'?'這台裝置不能定位，先用示範地點。':'暫時取不到定位，先用示範地點。'));
   box.appendChild(spotField());
   if(LOC.supported&&(LOC.demo||LOC.err==='unavailable')) box.appendChild(link('改用手機定位',()=>{ LOC.demo=false; LOC.err=null; geoStart(); renderCi(); })); }
@@ -2466,8 +2454,8 @@ function renderCi(){
     const ob=hEl('button','other','感應別人的心伴'); ob.type='button'; ob.disabled=reading; ob.addEventListener('click',()=>ciScan(otherOwlId(),'demo')); tags.appendChild(ob);
     demo.appendChild(tags); if(!SB.on) p.appendChild(demo);
     const ok=ci.scanned;
-    const waitGeo=geoMode()==='wait';
-    const go1=btn(waitGeo&&ok.length?'正在取得定位…':ok.length?'打卡（'+ok.length+' 隻）':'打卡','gold',ciCheckin); go1.style.width='100%'; go1.disabled=reading||!ok.length||waitGeo; p.appendChild(go1);
+    const waitGeo=geoMode()==='wait', noGeo=SB.on&&geoMode()==='demo';
+    const go1=btn(noGeo&&ok.length?'需要手機定位':waitGeo&&ok.length?'正在取得定位…':ok.length?'打卡（'+ok.length+' 隻）':'打卡','gold',ciCheckin); go1.style.width='100%'; go1.disabled=reading||!ok.length||waitGeo||noGeo; p.appendChild(go1);
     if(!myOwlIds().some(id=>O26.stageOf(myInfo(id))!=='egg')) p.appendChild(hEl('p','cinote','你的心伴還是蛋，孵化成幼年後才能打卡。'));
     const cancel=hEl('button','ghost','取消'); cancel.type='button'; cancel.addEventListener('click',()=>closeCi()); p.appendChild(cancel);
     host.appendChild(p); renderCiLoc(); return; }
@@ -2484,7 +2472,7 @@ function renderCi(){
     const h=hEl('h2',null,'這不是你的心伴'); h.id='ciTitle'; p.appendChild(h);
     p.appendChild(hEl('p',null,'這隻心伴娃娃的 ID 不是你帳號裡的心伴，所以不能一起打卡。'));
     p.appendChild(hEl('p',null,'是其他人遺失的嗎？可以通知牠的主人，主人會在信箱收到這隻心伴現在的位置。你的名字和帳號不會給對方。'));
-    const row=hEl('div','cbtns'); const yes=btn('通知主人','gold',()=>{ if(!SB.on){ reportFound(ci.other,ci.v); ci.state='notified'; sfx.pop(); renderCi(); return; }
+    const row=hEl('div','cbtns'); const yes=btn('通知主人','gold',()=>{ if(SB.on&&ci.v&&ci.v.src!=='gps'){ toast('需要手機定位才能通知主人心伴的位置'); return; } if(!SB.on){ reportFound(ci.other,ci.v); ci.state='notified'; sfx.pop(); renderCi(); return; }
       yes.disabled=true; sbWrite('report_found',{p_id:ci.other,p_lat:ci.v.lat,p_lon:ci.v.lon,p_landmark:ci.v.lm||null,p_at:new Date(ci.v.t||Date.now()).toISOString()}).then(ok=>{ if(ci.state!=='notmine') return;
         if(ok===null){ ci.state='notified'; sfx.pop(); renderCi(); toast('目前沒有網路，連上網路後會通知主人'); return; }
         if(!ok){ yes.disabled=false; toast('這隻心伴還沒有主人，沒有人可以通知'); return; } ci.state='notified'; sfx.pop(); renderCi(); }).catch(e=>{ yes.disabled=false; toast('通知沒有送出：'+sbErr(e)); }); }); row.appendChild(btn('不用了','',()=>{ ci.state='nfc'; renderCi(); })); row.appendChild(yes); p.appendChild(row);
@@ -2578,7 +2566,7 @@ function ciCheckin(){ const ok=ci.scanned.filter(id=>myOwlIds().includes(id)&&O2
   const base=makeVisit(ok[0]), vs=ok.map(id=>{ const via=(ci.via&&ci.via[id])||'nfc', v=Object.assign({},base,{owl:id,tag:id,via});
     // 成年的心伴用按鍵直接打卡＝沒有帶牠出門：明信片裡只有風景，回家後牠會說話
     if(via==='direct'&&(O26.stageOf(myInfo(id))==='adult'||nfcOnly(id))) v.absent=true; return v; });
-  if(geoMode()==='wait') return; tapListClear(); saveVisits(vs); ci.v=vs[0]; ci.vs=vs; nfcStop(); geoStop(); ci.state='stamp'; renderCi(); }
+  if(geoMode()==='wait'||(SB.on&&geoMode()!=='gps')) return; tapListClear(); saveVisits(vs); ci.v=vs[0]; ci.vs=vs; nfcStop(); geoStop(); ci.state='stamp'; renderCi(); }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('ciSheet').hidden&&!ci.reading&&ci.state!=='stamp') closeCi(); });
 
 /* ---------- 生活履歷：每隻心伴的打卡、聽聲音、猜拳、摸摸頭、感想；年底寄出年度歷程 ---------- */

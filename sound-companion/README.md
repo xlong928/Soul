@@ -44,7 +44,6 @@ GitHub Pages 是 https，所以可以用手機定位；Android 手機的 Chrome 
 - **通知負責人**：訂單存進資料庫 `doll_orders`，雲端函式 `doll-order-email` 用 Resend 寄信給負責人（心伴 ID、種類、名字、出生時間、NFC 寫入網址、收件資料）。寄信失敗或還沒設定時，下次打開 App 會自動補寄。
 - **娃娃啟用**：收到娃娃後第一次感應（Android 打卡畫面感應，或 iPhone 靠近貼紙開啟網址），「我的心伴」頁顯示「已啟用」。之後仍可按鍵直接打卡，只是心伴不入鏡。
 - **負責人後台**：Supabase SQL Editor 執行 `select * from admin.doll_orders order by ordered_at desc;`。寄出後在 `doll_orders` 表把 `status` 改成 `shipped`（可填 `shipped_at`、`tracking`），App 會顯示「已寄出」。
-- **測試**：測試流水號的心伴不檢查年齡；把手機日期調到出生後 30 個月以上就會成年，可以測訂購。
 
 ### 寄信設定（Supabase → Edge Functions → Secrets）
 
@@ -54,7 +53,7 @@ GitHub Pages 是 https，所以可以用手機定位；Android 手機的 Chrome 
 | `DOLL_ORDER_TO` | 收訂單通知的信箱；Resend 未驗證網域前，只能寄到註冊 Resend 的信箱 |
 | `DOLL_ORDER_FROM` | （選填）寄件人，預設 `心伴訂單 <onboarding@resend.dev>` |
 
-名稱用底線或連字號都可以（例：`RESEND-API-KEY`）。設定好後，在 App「我的心伴」頁的「測試工具：寄測試訂單信」按「寄測試信」，會寄一封範例訂單信到負責人信箱（每個帳號 10 分鐘內最多 3 封）。
+名稱用底線或連字號都可以（例：`RESEND-API-KEY`）。
 
 ## 雲端帳號（Supabase）
 
@@ -102,3 +101,10 @@ GitHub Pages 是 https，所以可以用手機定位；Android 手機的 Chrome 
 
 - three.js r128（cdnjs）與 OrbitControls（jsDelivr）
 - Google Fonts：Huninn、Fredoka
+
+## 2026-12-02 移除的測試功能
+
+- 「寄測試信」、測試流水號（OWL-01-990001～990020 與綁定功能）、足跡星球的金色示範足跡都已移除。
+- 雲端帳號打卡一定要用手機定位（沒有「改用示範地點」）；沒開定位權限時，打卡按鈕會顯示「需要手機定位」。
+- 測試用的心伴 OWL-01-000001 已刪除，正式流水號從 OWL-01-000001 重新開始發。
+- 上面「測試用 NFC 流水號」一節保留作為歷史紀錄，流水號已不存在。
