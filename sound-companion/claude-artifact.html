@@ -1773,6 +1773,7 @@ function renderHome(){
           if(d.sent) say('測試信已寄出到 '+(d.to||[]).join('、')+'，請到信箱收信（也看看垃圾郵件匣）。');
           else if(d.reason==='not_configured') say('還沒設定寄信：請在 Supabase 的 Edge Function Secrets 填 RESEND_API_KEY 和 DOLL_ORDER_TO。');
           else if(d.reason==='too_many') say('測試信 10 分鐘內最多寄 3 封，請稍後再試。');
+          else if(d.reason==='bad_to') say(d.swapped?'寄信設定好像填反了：DOLL_ORDER_TO 要填收件信箱，RESEND_API_KEY 要填 re_ 開頭的金鑰。':'DOLL_ORDER_TO 裡找不到正確的 email，請在 Supabase 重新填一次收件信箱（例如 name@gmail.com）。');
           else say('寄信失敗（Resend 回覆'+(d.status?' '+d.status:'')+'）：'+(d.message||d.error||'未知的錯誤'));
         }catch(e){ say('寄信失敗：'+sbErr(e)); } finally{ go.disabled=false; go.textContent='寄測試信'; } });
       t.appendChild(go); t.appendChild(out); body.appendChild(t); }

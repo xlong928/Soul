@@ -54,11 +54,19 @@ Deno.serve(async (req) => {
   const key = env("RESEND_API_KEY"), to = env("DOLL_ORDER_TO");
   if (!key || !to) return json({ sent: 0, pending: true, reason: "not_configured" });
   const from = env("DOLL_ORDER_FROM") || "心伴訂單 <onboarding@resend.dev>";
-  const toList = to.split(",").map((s) => s.trim()).filter(Boolean);
+  // 從設定值裡找出 email（容許全形字、引號、mailto:、逗號／分號／空白分隔）
+  const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+  const toList = [...new Set(to.normalize("NFKC").match(EMAIL) || [])];
+  if (!toList.length) {
+    const swapped = /^\s*re_/.test(to) && /@/.test(key);
+    console.error("DOLL_ORDER_TO has no valid email", { length: to.length, hasAt: to.includes("@"), swapped });
+    return json({ sent: 0, reason: "bad_to", swapped, hasAt: to.normalize("NFKC").includes("@") });
+  }
+  if (!/^\s*re_/.test(key)) console.error("RESEND_API_KEY does not start with re_");
   const send = (subject: string, mail: { html: string; text: string }) =>
     fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer " + key.trim(), "Content-Type": "application/json" },
       body: JSON.stringify({ from, to: toList, subject, html: mail.html, text: mail.text, ...(user.email ? { reply_to: user.email } : {}) }),
     });
 
