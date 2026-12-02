@@ -2417,7 +2417,7 @@ window.addEventListener('hashchange',()=>{ if(/[#&]tap=/.test(location.hash)&&ta
 function openCheckin(){ const ids=myOwlIds(); if(!ids.length){ ob.state='options'; renderOnboard(); return; }
   ci.back=document.activeElement; ci.state='nfc'; ci.scanned=[]; ci.via={}; ci.reading=null; nfcStart(); geoStart(); renderCi(); }
 function openPostcard(v){ ci.back=document.activeElement; ci.state='view'; ci.v=v; renderCi(); }
-function closeCi(silent){ clearTimeout(ci.timer); nfcStop(); geoStop(); const h=$('ciSheet'); h.hidden=true; h.className=''; h.textContent=''; const was=ci.state; ci.state=null; if(!silent&&was==='nfc') tapListClear();
+function closeCi(silent){ clearTimeout(ci.timer); nfcStop(); geoStop(); const h=$('ciSheet'); h.hidden=true; h.className=''; h.textContent=''; const was=ci.state; ci.state=null; if(was==='whatsnew') markVersionSeen(); if(!silent&&was==='nfc') tapListClear();
   if(!silent){ if(was==='done'||was==='stamp'||was==='holiday') renderHome(); if(ci.back&&document.contains(ci.back)) ci.back.focus(); } }
 function renderCi(){
   const host=$('ciSheet'); host.hidden=false; host.className=''; host.textContent='';
@@ -2510,6 +2510,12 @@ function renderCi(){
     const h=hEl('h2',null,'已送出訂購！'); h.id='ciTitle'; p.appendChild(h);
     p.appendChild(hEl('p',null,'訂單編號 #'+ci.orderNo+'。我們收到後會用 email 聯絡你付款和寄送。收到娃娃後，帶著牠感應打卡，「'+nm+'」就會一起入鏡。'));
     const ok=btn('好','gold',()=>{ closeCi(); renderHome(); }); ok.style.width='100%'; p.appendChild(ok); host.appendChild(p); setTimeout(()=>ok.focus(),0); return; }
+  if(ci.state==='whatsnew'){ const r=CHANGELOG[0], p=hEl('div','csheet panel');
+    const h=hEl('h2',null,'心伴更新到 v'+r.v); h.id='ciTitle'; p.appendChild(h); p.appendChild(hEl('p',null,r.d+' 發行・這次更新的內容：'));
+    const ul=hEl('ul','verlist'); const li=hEl('li'); const it=hEl('ul'); r.items.forEach(x=>it.appendChild(hEl('li',null,x))); li.appendChild(it); ul.appendChild(li); p.appendChild(ul);
+    const row=hEl('div','cbtns'); row.appendChild(btn('全部紀錄','',()=>{ markVersionSeen(); ci.state='version'; renderCi(); }));
+    const ok=btn('知道了','gold',()=>{ markVersionSeen(); closeCi(); }); row.appendChild(ok); p.appendChild(row);
+    host.appendChild(p); setTimeout(()=>ok.focus(),0); return; }
   if(ci.state==='version'){ const p=hEl('div','csheet panel'); const h=hEl('h2',null,'版本紀錄'); h.id='ciTitle'; p.appendChild(h);
     p.appendChild(hEl('p',null,'目前版本：'+verLabel()));
     const ul=hEl('ul','verlist'); CHANGELOG.forEach(r=>{ const li=hEl('li'); const t=hEl('h3',null,'v'+r.v); t.appendChild(hEl('small',null,r.d)); li.appendChild(t);
@@ -2736,6 +2742,12 @@ const CHANGELOG=[
 const verLabel=()=>'心伴 v'+APP_VERSION;
 $('verBtn').textContent='版本 '+APP_VERSION+'・更新紀錄';
 $('verBtn').addEventListener('click',()=>{ closeDrawer(); ci.back=document.activeElement; ci.state='version'; renderCi(); });
+// 正式發行新版本後，每台手機第一次打開時跳出「這次更新了什麼」（看過就記在這台手機，不再跳出）
+const SEEN_VER_KEY='fp-seen-ver';
+function seenVersion(){ try{ return localStorage.getItem(SEEN_VER_KEY); }catch(e){ return APP_VERSION; } }
+function markVersionSeen(){ try{ localStorage.setItem(SEEN_VER_KEY,APP_VERSION); }catch(e){} }
+function showWhatsNew(){ if(seenVersion()===APP_VERSION) return; if(ci.state||!$('onboard').hidden){ setTimeout(showWhatsNew,1500); return; }
+  ci.back=document.activeElement; ci.state='whatsnew'; renderCi(); }
 function doLogin(){ try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){} ob.state=ob.user?'confirm':'noaccount'; renderOnboard(); }
 function obNoAccount(){ ob.state='noaccount'; renderOnboard(); }
 async function obAccount(user){ ob.user=user; try{ const me=await user.me(); ob.name=(me&&me.name)||''; }catch(e){}
@@ -2746,7 +2758,7 @@ function obPetsLoaded(){ if(ob.petsReady) return; ob.petsReady=true; clearTimeou
 const OB_PHONE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"></rect><path d="M10 18.5h4"></path><path d="M9.5 9.5a3.5 3.5 0 0 1 5 0M8 7.5a6 6 0 0 1 8 0"></path></svg>';
 function renderOnboard(){
   const host=$('onboard'); if(ob.state==='done'&&isLoggedOut()) ob.state='loggedout';
-  if(ob.state==='done'){ host.hidden=true; setTimeout(runTap,300); if(typeof renderHome==='function') applyView(); if(typeof updateBgm==='function') setTimeout(updateBgm,0); return; }
+  if(ob.state==='done'){ host.hidden=true; setTimeout(runTap,300); setTimeout(()=>{ if(typeof showWhatsNew==='function') showWhatsNew(); },1200); if(typeof renderHome==='function') applyView(); if(typeof updateBgm==='function') setTimeout(updateBgm,0); return; }
   host.hidden=false; const b=$('obBody'); b.textContent='';
   if(isLoggedOut()&&ob.state!=='noaccount'&&ob.state!=='local'&&ob.state!=='sblogin') ob.state='loggedout';
   const wm=()=>{ const w=hEl('div','obwm'); w.appendChild(hEl('b',null,'心伴')); w.appendChild(hEl('small',null,'SOUND COMPANION')); return w; };
