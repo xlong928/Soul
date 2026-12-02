@@ -10,6 +10,8 @@ NFC 聲音療癒娃娃的 Web App 原型：領取心伴、養育成長、用實�
 | `claude-artifact.html` | 同一份程式的 claude.ai Artifact 版（沒有 `<html>` 外框，由 claude.ai 包裝）。 |
 | `home-bgm.mp3` | 首頁背景音樂「Cozy Home Loop」。 |
 | `land50m.json`、`land10m.json` | 足跡星球用的 Natural Earth 陸地資料（50m／10m）。 |
+| `sw.js` | 把網頁存進手機，沒網路也能打開、打卡 |
+| `manifest.webmanifest`、`icon-*.png` | 加到主畫面時的名稱「心伴」與圖示 |
 | `supabase/` | 雲端資料庫（Supabase）的建表 SQL：心伴 ID 登記、撿到心伴通知。 |
 | `.nojekyll` | 讓 GitHub Pages 原樣提供檔案。 |
 
@@ -20,6 +22,20 @@ NFC 聲音療癒娃娃的 Web App 原型：領取心伴、養育成長、用實�
 3. 約一分鐘後會出現網址 `https://xlong928.github.io/Soul/sound-companion/`，用手機打開就能測。
 
 GitHub Pages 是 https，所以可以用手機定位；Android 手機的 Chrome 還能讀真的 NFC 貼紙。
+
+## iPhone 測試人員：加到主畫面
+
+1. 用 **Safari** 打開 https://xlong928.github.io/Soul/sound-companion/ ，登入或註冊。
+2. 點下方的「分享」按鈕 →「加入主畫面」→ 名稱會是「心伴」→「加入」。
+3. 之後從主畫面的心伴圖示打開。它會用 Safari 開啟，和 NFC 貼紙打開的是同一個地方，登入和打卡紀錄都在一起。
+
+## 沒有網路時
+
+- 只要在有網路的地方打開過一次，網頁、地圖、音樂就會存進手機。之後沒有網路也打得開，用上次登入的帳號啟動。
+- **可以做**：感應自己的心伴打卡（定位用 GPS，沒網路時可能要等一兩分鐘，請到戶外）、看明信片、摸摸頭、聽音頻。
+- **等連上網路自動補送**：孵化（出生時間照實際時間記）、改名、通知主人。設定頁會顯示「有 N 筆資料等連上網路後補送」。
+- **需要網路**：領取心伴、綁定測試流水號、確認感應到的是不是別人的心伴。
+- **iPhone 注意**：Safari 會清掉 7 天以上沒打開的網站資料（包含存進手機的網頁和打卡紀錄）。出國前請在有網路時打開一次，平常也建議每週至少打開一次。
 
 ## 雲端帳號（Supabase）
 

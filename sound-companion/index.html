@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#CDEEFF"><style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style></head><body><title>心伴</title>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#CDEEFF"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-title" content="心伴"><meta name="application-name" content="心伴"><style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style></head><body><title>心伴</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=Fredoka:wght@500;600;700&display=swap">
 <style>
@@ -1058,13 +1058,15 @@ store.items = loadLocal();
 
 /* ---------- 測試網址（不在 claude.ai 裡）：資料存在這台裝置 ---------- */
 const LOCAL_DB_KEY='fp-localdb', LOCAL_USER_KEY='fp-localuser';
-function localDB(){ let all={}; try{ all=JSON.parse(localStorage.getItem(LOCAL_DB_KEY)||'{}')||{}; }catch(e){}
+// 本機資料庫（localStorage）。iPhone 感應貼紙會開新分頁，所以每次寫入前先讀最新的資料，並在別的分頁改了資料時更新畫面
+function localDB(){ let all={}; const load=()=>{ try{ all=JSON.parse(localStorage.getItem(LOCAL_DB_KEY)||'{}')||{}; }catch(e){} }; load();
   const subs=new Set(), save=()=>{ try{ localStorage.setItem(LOCAL_DB_KEY,JSON.stringify(all)); }catch(e){} };
   const snapOf=col=>({docs:Object.keys(all).filter(k=>k.startsWith(col+'/')&&!k.slice(col.length+1).includes('/')).map(k=>({id:k.slice(col.length+1),data:()=>JSON.parse(JSON.stringify(all[k]))}))});
   const notify=()=>subs.forEach(x=>{ try{ x.cb(snapOf(x.col)); }catch(e){} });
-  const changed=()=>{ save(); setTimeout(notify,0); return Promise.resolve(); };
-  const docRef=path=>({ collection:n=>colRef(path+'/'+n), set:v=>{ all[path]=JSON.parse(JSON.stringify(v)); return changed(); },
-    update:v=>{ all[path]=Object.assign({},all[path]||{},JSON.parse(JSON.stringify(v))); return changed(); }, delete:()=>{ delete all[path]; return changed(); } });
+  const mut=f=>{ load(); f(); save(); setTimeout(notify,0); return Promise.resolve(); };
+  window.addEventListener('storage',e=>{ if(e.key===LOCAL_DB_KEY||e.key===null){ load(); setTimeout(notify,0); } });
+  const docRef=path=>({ collection:n=>colRef(path+'/'+n), set:v=>mut(()=>{ all[path]=JSON.parse(JSON.stringify(v)); }),
+    update:v=>mut(()=>{ all[path]=Object.assign({},all[path]||{},JSON.parse(JSON.stringify(v))); }), delete:()=>mut(()=>{ delete all[path]; }) });
   const colRef=col=>({ doc:id=>docRef(col+'/'+id), onSnapshot:cb=>{ const x={col,cb}; subs.add(x); setTimeout(()=>cb(snapOf(col)),0); return ()=>subs.delete(x); } });
   return {doc:docRef,collection:colRef}; }
 const localUser=()=>{ try{ return JSON.parse(localStorage.getItem(LOCAL_USER_KEY)||'null'); }catch(e){ return null; } };
@@ -1114,16 +1116,25 @@ async function sbLoadFound(){ if(!SB.client) return;
   const r=await SB.client.from('found_reports').select('id,companion_id,lat,lon,landmark,reported_at').order('reported_at',{ascending:false}).limit(50); if(r.error) return;
   SB.found=(r.data||[]).map(x=>{ const t=Date.parse(x.reported_at); return {id:'S'+x.id,kind:'found',owl:x.companion_id,t,arrive:t,lat:x.lat,lon:x.lon,lm:LMBY[x.landmark]?x.landmark:null}; });
   if(typeof refreshMail==='function') refreshMail(); }
+// 上次登入的帳號（沒網路時用它啟動；登出時清掉）
+const SB_USER_KEY='fp-sbuser', SBQ_KEY='fp-sbq';
+function sbCachedUser(){ try{ const u=JSON.parse(localStorage.getItem(SB_USER_KEY)||'null'); return u&&u.id?u:null; }catch(e){ return null; } }
+const sbNewClient=()=>window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const withTimeout=(pr,ms)=>Promise.race([pr,new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),ms))]);
 async function sbInit(){ ob.state='loading'; renderOnboard(); try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){}
-  try{ await sbLoadLib(); SB.client=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}); }
-  catch(e){ SB.client=null; toast('連不上雲端資料庫，先用本機測試模式'); if(localUser()) startLocal(); else { ob.state='local'; renderOnboard(); } return; }
-  let ses=null; try{ const r=await SB.client.auth.getSession(); ses=r.data&&r.data.session; }catch(e){}
+  const cached=sbCachedUser();
+  try{ await sbLoadLib(); SB.client=sbNewClient(); }
+  catch(e){ SB.client=null; if(cached){ sbStart(cached,true); return; } toast('連不上雲端資料庫，先用本機測試模式'); if(localUser()) startLocal(); else { ob.state='local'; renderOnboard(); } return; }
+  let ses=null, failed=false; try{ const r=await withTimeout(SB.client.auth.getSession(),6000); ses=r.data&&r.data.session; if(r.error) failed=true; }catch(e){ failed=true; }
   if(/access_token=|error_description=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search);
-  if(ses) sbStart(ses.user); else { ob.state='sblogin'; renderOnboard(); } }
-async function sbStart(u){ SB.on=true; SB.uid=u.id; LOCAL_MODE=true; ob.state='loading'; renderOnboard();
-  const name=(u.user_metadata&&u.user_metadata.name)||String(u.email||'').split('@')[0];
-  try{ await sbSync(); }catch(e){ toast('讀不到雲端的心伴資料：'+sbErr(e)); }
-  sbLoadFound(); clearInterval(SB.poll); SB.poll=setInterval(sbLoadFound,120000);
+  if(ses) sbStart(ses.user); else if(cached&&(failed||!navigator.onLine)) sbStart(cached,true); else { ob.state='sblogin'; renderOnboard(); } }
+async function sbStart(u,offline){ SB.on=true; SB.uid=u.id; SB.offline=!!offline; LOCAL_MODE=true; ob.state='loading'; renderOnboard();
+  const name=(u.user_metadata&&u.user_metadata.name)||u.name||String(u.email||'').split('@')[0];
+  try{ localStorage.setItem(SB_USER_KEY,JSON.stringify({id:u.id,email:u.email||'',name})); }catch(e){}
+  if(!offline){ try{ await withTimeout(sbSync(),8000); }catch(e){ SB.offline=true; if(!sbIsNet(e)) toast('讀不到雲端的心伴資料：'+sbErr(e)); } }
+  if(SB.offline) toast('目前沒有網路：用上次登入的資料開啟，仍然可以打卡');
+  else { sbFlush(); sbLoadFound(); }
+  clearInterval(SB.poll); SB.poll=setInterval(()=>{ if(SB.offline) sbReconnect(); else { sbFlush(); sbLoadFound(); } },120000);
   startWith(localDB(),{id:async()=>u.id,me:async()=>({name})},'device'); }
 async function sbSubmit(email,pass,name){ email=String(email||'').trim(); pass=String(pass||''); const n=String(name||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,20);
   SB.f={email,pass,name:n};
@@ -1137,13 +1148,41 @@ async function sbSubmit(email,pass,name){ email=String(email||'').trim(); pass=S
     if(!r.data.session){ SB.signup=false; SB.f.pass=''; SB.msg='註冊好了！請到 '+email+' 的信箱點確認連結，再回來登入。'; renderOnboard(); return; }
     SB.f.pass=''; SB.msg=''; sbStart(r.data.session.user);
   }catch(e){ SB.busy=false; SB.msg=sbErr(e); renderOnboard(); } }
+// 沒網路時的資料庫動作：先存在手機排隊，連上網路後依序補送（孵化、改名、通知主人）
+function sbQueue(){ try{ const q=JSON.parse(localStorage.getItem(SBQ_KEY)||'[]'); return Array.isArray(q)?q:[]; }catch(e){ return []; } }
+function sbQueueSave(q){ try{ localStorage.setItem(SBQ_KEY,JSON.stringify(q)); }catch(e){} }
+const sbQueueMine=()=>sbQueue().filter(x=>x.uid===SB.uid);
+function sbEnqueue(fn,args){ const q=sbQueue(); q.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),uid:SB.uid,fn,args,t:Date.now()}); sbQueueSave(q); setSync(); }
+const sbIsNet=e=>!navigator.onLine||/Failed to fetch|NetworkError|Load failed|timeout|network/i.test(String((e&&e.message)||e||''));
+function sbWrite(fn,args){ if(!SB.client||SB.offline||!navigator.onLine){ sbEnqueue(fn,args); return Promise.resolve(null); }
+  return withTimeout(sbRpc(fn,args),10000).catch(e=>{ if(sbIsNet(e)){ sbEnqueue(fn,args); return null; } throw e; }); }
+let sbFlushing=false;
+async function sbFlush(){ if(sbFlushing||!SB.client||SB.offline||!navigator.onLine) return; const mine=sbQueueMine(); if(!mine.length) return; sbFlushing=true;
+  const done=new Set(); let sent=0;
+  try{ for(const it of mine){ try{ await withTimeout(sbRpc(it.fn,it.args),10000); sent++; done.add(it.id); }catch(e){ if(sbIsNet(e)) break; done.add(it.id); } } }
+  finally{ sbQueueSave(sbQueue().filter(x=>!done.has(x.id))); sbFlushing=false; setSync(); }
+  if(sent) toast('已把 '+sent+' 筆離線資料補送到雲端'); }
+// 重新連上網路：確認登入還有效，補送排隊的資料，再更新心伴與通知
+let sbReconnecting=false;
+async function sbReconnect(){ if(!SB.on||!navigator.onLine||sbReconnecting) return; sbReconnecting=true;
+  try{ if(!SB.client){ await sbLoadLib(); SB.client=sbNewClient(); }
+    const r=await withTimeout(SB.client.auth.getSession(),8000), ses=r.data&&r.data.session;
+    if(!ses){ if(!r.error) toast('登入已過期，請登出後重新登入；離線的資料會在登入後補送'); return; }
+    SB.offline=false; await sbFlush(); await sbSync().catch(()=>{}); sbLoadFound(); setSync();
+  }catch(e){} finally{ sbReconnecting=false; } }
+window.addEventListener('online',()=>{ if(SB.on){ setSync(); sbReconnect(); } });
+window.addEventListener('offline',()=>{ if(SB.on){ setSync(); toast('目前沒有網路，仍然可以打卡'); } });
 // 領取：雲端帳號向資料庫要一個新的流水號（fixed＝綁定測試流水號）；本機模式照舊在裝置上產生
 function claimAny(fixed){ if(!SB.on) return Promise.resolve(claimOwl(fixed));
+  if(!SB.client||SB.offline||!navigator.onLine) return Promise.reject(new Error('領取或綁定心伴需要網路，請連上網路後再試'));
   return sbRpc(fixed?'bind_test_companion':'claim_companion',fixed?{p_id:fixed}:{}).then(r=>{ const v=sbRowPet(r); pets.map[r.id]=v;
     if(pets.col) pets.col.doc(r.id).set(v).catch(()=>{}); pushShared(); return r.id; }); }
+// 把網頁存進手機（service worker），沒網路也打得開；只在測試網址版（https 或本機測試）啟用
+function swRegister(){ try{ if(!('serviceWorker' in navigator)) return; if(!(location.protocol==='https:'||location.hostname==='localhost')) return;
+  navigator.serviceWorker.register('./sw.js').catch(()=>{}); }catch(e){} }
 async function initCloud(){
   const c = window.claude;
-  if(!c || !c.use){ setSync(); if(!sbWantLocal()){ sbInit(); return; } if(localUser()) startLocal(); else { ob.state='local'; renderOnboard(); } return; }
+  if(!c || !c.use){ setSync(); swRegister(); if(!sbWantLocal()){ sbInit(); return; } if(localUser()) startLocal(); else { ob.state='local'; renderOnboard(); } return; }
   try{
     const [db,user] = await Promise.all([c.use('db'), c.use('user')]);
     const uid = user ? await user.id() : null;
@@ -1153,7 +1192,9 @@ async function initCloud(){
 }
 function setSync(){
   const m = SB.on ? '已登入雲端帳號：心伴 ID 存在資料庫，打卡紀錄先存在這台裝置。' : store.mode==='cloud' ? '顯示這個帳號在心伴的打卡紀錄。' : store.mode==='device' ? '測試模式：顯示這台裝置上的打卡紀錄。' : '目前讀不到帳號，先顯示這台裝置上的紀錄。';
-  $('syncNote').textContent = isSample() ? '這個帳號還沒有打卡紀錄，地圖上的金色足跡是示範資料。' : m;
+  const qn = SB.on ? sbQueueMine().length : 0, wait = qn ? '有 '+qn+' 筆資料等連上網路後補送。' : '';
+  if(SB.on && !navigator.onLine){ $('syncNote').textContent='目前沒有網路：仍然可以打卡，紀錄存在這支手機。'+wait; return; }
+  $('syncNote').textContent = (isSample() ? '這個帳號還沒有打卡紀錄，地圖上的金色足跡是示範資料。' : m) + (wait?' '+wait:'');
 }
 // 一筆足跡 = {t, lat, lon, acc, src: 'gps'|'sim', tag: NFC 標籤代號, lm: 地標代號或 null}
 const vis = v => typeof v==='number' ? {t:v} : v;
@@ -1228,7 +1269,7 @@ function befriend(p){
   toast(relOf(p)==='friend' ? '你和 '+nm+' 成為朋友了' : '已送出邀請給 '+nm);
   refreshAll(); pushShared();
 }
-function renameOwl(id,name){ const n=cleanName(name); if(!n) return; social.names[id]=n; if(SB.on) sbRpc('rename_companion',{p_id:id,p_name:n}).catch(e=>toast('名字沒有存到雲端：'+sbErr(e))); refreshAll(); pushShared(); toast('已改名為 '+n); }
+function renameOwl(id,name){ const n=cleanName(name); if(!n) return; social.names[id]=n; if(SB.on) sbWrite('rename_companion',{p_id:id,p_name:n}).catch(e=>toast('名字沒有存到雲端：'+sbErr(e))); refreshAll(); pushShared(); toast('已改名為 '+n); }
 // 打卡點：彼此 1 公里內的打卡算同一個點（以該點第一次打卡的位置為中心）
 const SAME_POINT_KM=1;
 let CL=null;
@@ -1765,7 +1806,7 @@ let reactT=null;
 function petIt(){ const id=pets.current; if(!id) return; const btn=$('petBtn'), wrap=$('petWrap'), r0=petNow(id);
   showHands(r0.stage==='egg'?'baby':r0.stage); if(r0.stage==='egg') sfx.hatch(); else sfx.pet();
   if(r0.stage==='egg'){ const r=petNow(id); r.mood=Math.min(100,r.mood+10); petSave(id,r,{born:Date.now()}); pushShared();
-    if(SB.on) sbRpc('hatch_companion',{p_id:id}).then(x=>{ const b=x&&x.born_at?Date.parse(x.born_at):0; if(b&&Math.abs(b-(+(pets.map[id]||{}).born||0))>1000) petSave(id,petNow(id),{born:b}); }).catch(e=>toast('出生時間沒有存到雲端：'+sbErr(e)));
+    if(SB.on) sbWrite('hatch_companion',{p_id:id,p_at:new Date(+(pets.map[id]||{}).born||Date.now()).toISOString()}).then(x=>{ const b=x&&x.born_at?Date.parse(x.born_at):0; if(b&&Math.abs(b-(+(pets.map[id]||{}).born||0))>1000) petSave(id,petNow(id),{born:b}); }).catch(e=>toast('出生時間沒有存到雲端：'+sbErr(e)));
     btn.innerHTML=petSVG(id,180,'happy'); btn.classList.remove('squish'); void btn.offsetWidth; btn.classList.add('squish'); heartsAt(wrap);
     $('petBubble').textContent='破殼了！今天是我的生日'; toast('孵化了！出生時間 '+fmtDT(Date.now())); setTimeout(renderHome,1600); return; }
   applyCare(id,r=>{ r.mood=Math.min(100,r.mood+6); }); logLife('pet');
@@ -2282,7 +2323,9 @@ function tapUrl(id){ const inClaude=!!(window.claude&&window.claude.use); return
 const LOC={supported:'geolocation' in navigator,pos:null,err:null,watch:null,demo:false};
 function geoStart(){ if(!LOC.supported){ LOC.err='unsupported'; return; } if(LOC.watch!=null||LOC.demo) return; LOC.err=null;
   try{ LOC.watch=navigator.geolocation.watchPosition(p=>{ const first=!LOC.pos; LOC.pos={lat:p.coords.latitude,lon:p.coords.longitude,acc:Math.round(p.coords.accuracy),t:Date.now()}; if(ci.state==='nfc'){ first?renderCi():renderCiLoc(); } },
-    e=>{ LOC.err=e&&e.code===1?'denied':'unavailable'; if(ci.state==='nfc') renderCi(); },{enableHighAccuracy:true,maximumAge:30000,timeout:20000}); }
+    e=>{ // 逾時（沒網路時常見，GPS 要比較久）：繼續等，不改用示範地點
+      if(e&&e.code===3){ geoStop(); setTimeout(()=>{ if(ci.state==='nfc'&&!LOC.demo) geoStart(); },500); return; }
+      LOC.err=e&&e.code===1?'denied':'unavailable'; if(ci.state==='nfc') renderCi(); },{enableHighAccuracy:true,maximumAge:30000,timeout:navigator.onLine?20000:60000}); }
   catch(e){ LOC.err='unavailable'; } }
 function geoStop(){ if(LOC.watch!=null){ try{ navigator.geolocation.clearWatch(LOC.watch); }catch(e){} LOC.watch=null; } }
 // 'gps'：用手機定位；'wait'：還在等定位；'demo'：用示範地點（不支援、沒權限，或自己切換）
@@ -2292,7 +2335,7 @@ function renderCiLoc(){ const box=$('ciLoc'); if(!box) return; box.textContent='
   if(m==='gps'){ const pl=PC.placeOf({lat:LOC.pos.lat,lon:LOC.pos.lon,lm:null}); const r=hEl('div','ciloc');
     r.appendChild(hEl('span',null,'目前位置')); r.appendChild(hEl('b',null,(pl.lm?pl.lm.zh+'・':'')+pl.city.zh)); r.appendChild(hEl('small',null,'手機定位・誤差約 '+LOC.pos.acc+' 公尺')); box.appendChild(r);
     box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
-  if(m==='wait'){ box.appendChild(hEl('p','ciwait','正在取得手機定位…')); box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
+  if(m==='wait'){ box.appendChild(hEl('p','ciwait',navigator.onLine?'正在取得手機定位…':'正在取得手機定位…目前沒有網路，定位可能要等一兩分鐘，請到戶外空曠的地方。')); box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
   if(LOC.err&&!LOC.demo) box.appendChild(hEl('p','cinote',LOC.err==='denied'?'沒有定位權限（在 claude.ai 頁面裡無法使用定位），先用示範地點。':LOC.err==='unsupported'?'這台裝置不能定位，先用示範地點。':'暫時取不到定位，先用示範地點。'));
   box.appendChild(spotField());
   if(LOC.supported&&(LOC.demo||LOC.err==='unavailable')) box.appendChild(link('改用手機定位',()=>{ LOC.demo=false; LOC.err=null; geoStart(); renderCi(); })); }
@@ -2394,7 +2437,8 @@ function renderCi(){
     p.appendChild(hEl('p',null,'這隻心伴娃娃的 ID 不是你帳號裡的心伴，所以不能一起打卡。'));
     p.appendChild(hEl('p',null,'是其他人遺失的嗎？可以通知牠的主人，主人會在信箱收到這隻心伴現在的位置。你的名字和帳號不會給對方。'));
     const row=hEl('div','cbtns'); const yes=btn('通知主人','gold',()=>{ if(!SB.on){ reportFound(ci.other,ci.v); ci.state='notified'; sfx.pop(); renderCi(); return; }
-      yes.disabled=true; sbRpc('report_found',{p_id:ci.other,p_lat:ci.v.lat,p_lon:ci.v.lon,p_landmark:ci.v.lm||null}).then(ok=>{ if(ci.state!=='notmine') return;
+      yes.disabled=true; sbWrite('report_found',{p_id:ci.other,p_lat:ci.v.lat,p_lon:ci.v.lon,p_landmark:ci.v.lm||null,p_at:new Date(ci.v.t||Date.now()).toISOString()}).then(ok=>{ if(ci.state!=='notmine') return;
+        if(ok===null){ ci.state='notified'; sfx.pop(); renderCi(); toast('目前沒有網路，連上網路後會通知主人'); return; }
         if(!ok){ yes.disabled=false; toast('這隻心伴還沒有主人，沒有人可以通知'); return; } ci.state='notified'; sfx.pop(); renderCi(); }).catch(e=>{ yes.disabled=false; toast('通知沒有送出：'+sbErr(e)); }); }); row.appendChild(btn('不用了','',()=>{ ci.state='nfc'; renderCi(); })); row.appendChild(yes); p.appendChild(row);
     host.appendChild(p); setTimeout(()=>yes.focus(),0); return; }
   if(ci.state==='holiday'){ const c=ci.hc, h=HOL.BY_K[c.h]; host.className='done hol'; host.style.setProperty('--ciTop',h.bg[0]); host.style.setProperty('--ciBot',h.bg[1]); host.style.setProperty('--ciGround',h.bg[1]);
@@ -2452,8 +2496,9 @@ function saveVisit(v,batch){
 // 感應一隻：帳號的心伴 → 加進「這次感應到的心伴」；不是 → 問要不要通知主人
 function ciScan(tag){ if(ci.reading) return; ci.reading=tag; renderCi();
   // 雲端帳號：裝置上沒有這隻時，問資料庫是不是我的（可能是剛在別台裝置領的）
-  const look=SB.on&&!myOwlIds().includes(tag)?sbRpc('check_companion',{p_id:tag}).then(st=>st==='mine'?sbSync().then(()=>st):st).catch(()=>'error'):Promise.resolve(null);
+  const look=SB.on&&!myOwlIds().includes(tag)?(!SB.client||SB.offline||!navigator.onLine)?Promise.resolve('offline'):withTimeout(sbRpc('check_companion',{p_id:tag}),10000).then(st=>st==='mine'?sbSync().then(()=>st):st).catch(()=>'error'):Promise.resolve(null);
   clearTimeout(ci.timer); Promise.all([look,new Promise(r=>{ ci.timer=setTimeout(r,900); })]).then(([st])=>{ if(ci.state!=='nfc'||ci.reading!==tag) return; ci.reading=null;
+    if(st==='offline'){ toast('目前沒有網路，沒辦法確認這隻心伴是誰的。如果是你的心伴，請在有網路時打開一次，讓手機記住牠'); renderCi(); return; }
     if(st==='error'){ toast('連不上資料庫，沒辦法確認這隻心伴，請再感應一次'); renderCi(); return; }
     if(!myOwlIds().includes(tag)){ ci.other=tag; ci.v=makeVisit(tag); ci.state='notmine'; sfx.draw(); renderCi(); return; }
     if(ci.scanned.includes(tag)){ toast(owlName(parseOwl(tag))+' 已經感應過了'); renderCi(); return; }
@@ -2604,7 +2649,7 @@ const ob={state:'loading',user:null,name:'',petsReady:false,timer:null,picked:nu
 const LOGOUT_KEY='fp-loggedout';
 const isLoggedOut=()=>{ try{ return localStorage.getItem(LOGOUT_KEY)==='1'; }catch(e){ return false; } };
 function askLogout(){ closeDrawer(); ci.back=document.activeElement; ci.state='logout'; renderCi(); }
-function doLogout(){ if(SB.on){ clearInterval(SB.poll); SB.client.auth.signOut().catch(()=>{}).then(()=>location.reload()); return; } try{ localStorage.setItem(LOGOUT_KEY,'1'); }catch(e){}
+function doLogout(){ if(SB.on){ clearInterval(SB.poll); try{ localStorage.removeItem(SB_USER_KEY); }catch(e){} SB.client.auth.signOut().catch(()=>{}).then(()=>location.reload()); return; } try{ localStorage.setItem(LOGOUT_KEY,'1'); }catch(e){}
   if(!$('careSheet').hidden) closeCare(); closeMail(); closeCi(true); ob.state='loggedout'; renderOnboard(); if(typeof updateBgm==='function') updateBgm(); }
 $('logoutBtn').addEventListener('click',askLogout);
 function doLogin(){ try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){} ob.state=ob.user?'confirm':'noaccount'; renderOnboard(); }
