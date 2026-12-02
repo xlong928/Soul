@@ -1256,15 +1256,8 @@ const DEMO_KEY='fp-demo-social';
 const demoState=(()=>{ try{ return Object.assign({out:[],acc:[]},JSON.parse(localStorage.getItem(DEMO_KEY)||'{}')); }catch(e){ return {out:[],acc:[]}; } })();
 const saveDemo=()=>{ try{ localStorage.setItem(DEMO_KEY,JSON.stringify(demoState)); }catch(e){} };
 const DT=Date.UTC(2026,9,1,4,0,0), DD=864e5;
-// 示範用的貓頭鷹（不是真的帳號），讓你在只有一個帳號時也能試交友流程
-const DEMO=[
-  {uid:'demo-mumu',demo:true,friendDefault:true,owls:{'OWL-10-000088':{name:'小樹',stem:4,born:Date.UTC(2024,1,3,2),egg:5}},visits:[
-    {t:DT+2*DD,lat:25.0352,lon:121.5631,owl:'OWL-10-000088'},{t:DT+9*DD,lat:34.9675,lon:135.7731,owl:'OWL-10-000088'},{t:DT+11*DD,lat:35.6588,lon:139.7449,owl:'OWL-10-000088'}]},
-  {uid:'demo-momo',demo:true,autoAccept:true,owls:{'OWL-09-000213':{name:'莫莫',stem:7,born:Date.UTC(2025,7,20,6),egg:4}},visits:[
-    {t:DT+5*DD,lat:25.0329,lon:121.5662,owl:'OWL-09-000213'},{t:DT+20*DD,lat:37.5510,lon:126.9880,owl:'OWL-09-000213'}]},
-  {uid:'demo-bobo',demo:true,asksMe:true,owls:{'OWL-07-000032':{name:'啵啵',stem:2,born:Date.UTC(2026,5,10,9),egg:1}},visits:[
-    {t:DT+14*DD,lat:25.0345,lon:121.5622,owl:'OWL-07-000032'},{t:DT+3*DD,lat:48.8580,lon:2.2950,owl:'OWL-07-000032'}]}
-];
+// 示範朋友已移除（2026-12-02）：朋友名單只顯示真的帳號
+const DEMO=[];
 function people(){ return Object.values(social.others).concat(DEMO); }
 function relOf(p){
   const mineHas = p.demo ? (p.friendDefault || demoState.out.includes(p.uid)) : social.friends.includes(p.uid);
@@ -1495,12 +1488,8 @@ const personOwl=p=>parseOwl(Object.keys((p&&p.owls)||{})[0]);
 const personBy=uid=>people().find(p=>p.uid===uid)||null;
 const allSent=()=>mail.sent.concat(demoMail.sent);
 const cleanText=t=>String(t||'').replace(/\r/g,'').slice(0,400);
-function demoLetters(){
-  const me=mySpot()||{lat:25.034,lon:121.5645,name:'台北'}, from={lat:35.6588,lon:139.7449,name:'東京'};
-  const km=kmBetween(from.lat,from.lon,me.lat,me.lon), t=Math.floor((Date.now()-3*DAY)/HOUR)*HOUR;
-  return [{id:'demo-L1',demo:true,from:'demo-mumu',fromOwl:'OWL-10-000088',to:'me',t,arrive:t+deliveryMs(km),km:Math.round(km),fromPlace:from,toPlace:me,
-    text:'今天在東京鐵塔下聽完了心伴的聲音，晚風吹過來的時候，好像整座城市都安靜了一下。\n\n你在台北還好嗎？下次一起去京都看鳥居吧。'}];
-}
+// 示範信件已移除（2026-12-02）
+function demoLetters(){ return []; }
 function inbox(){
   const now=Date.now(), out=[];
   Object.keys(mail.docs).forEach(uid=>{ if(uid===mail.uid) return; const d=mail.docs[uid];
@@ -1510,8 +1499,8 @@ function inbox(){
 }
 // 心伴位置通知：撿到別人的心伴、按下「通知主人」時，存在撿到的人自己的 mail 文件裡（found）；
 // 主人在所有人的 found 裡，找自己心伴 ID 的那幾筆。撿到的人是誰不會給主人
-function demoFound(){ const id=(myOwl()||{}).id; if(!id) return []; const l=LMBY.mainstation, t=Math.floor((Date.now()-5*HOUR)/HOUR)*HOUR;
-  return [{id:'demo-F1',demo:true,kind:'found',owl:id,t,arrive:t,lat:+(l.lat+0.0006).toFixed(5),lon:+(l.lon-0.0004).toFixed(5),lm:l.id}]; }
+// 「有人找到你的心伴」示範信已移除（2026-12-02）
+function demoFound(){ return []; }
 function notices(){ const mine=new Set(myOwlIds()), out=[], now=Date.now();
   Object.keys(mail.docs).forEach(uid=>{ if(uid===mail.uid) return; const d=mail.docs[uid];
     (Array.isArray(d.found)?d.found:[]).forEach(F=>{ if(F&&mine.has(F.owl)&&typeof F.lat==='number'&&typeof F.lon==='number'&&typeof F.t==='number'&&F.t<=now+6e4)

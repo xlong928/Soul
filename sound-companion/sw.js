@@ -1,6 +1,6 @@
 // 心伴：把網頁存進手機，沒有網路也能打開、打卡
 // 網頁本體：先試網路（4 秒內沒回應就用存著的版本）；圖片、地圖、程式庫：先用存著的，背景再更新
-const VERSION = '2026-12-02e';
+const VERSION = '2026-12-02f';
 const CACHE = 'xinban-' + VERSION;
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png',
   './land10m.json', './land50m.json', './home-bgm.mp3'];
