@@ -32,9 +32,11 @@ Deno.serve(async (req) => {
   if (whoErr || !who?.user) return json({ error: "unauthorized" }, 401);
   const user = who.user;
 
-  const key = Deno.env.get("RESEND_API_KEY"), to = Deno.env.get("DOLL_ORDER_TO");
+  // 名稱用底線或連字號都可以（例：RESEND_API_KEY 或 RESEND-API-KEY）
+  const env = (n: string) => Deno.env.get(n) || Deno.env.get(n.replaceAll("_", "-"));
+  const key = env("RESEND_API_KEY"), to = env("DOLL_ORDER_TO");
   if (!key || !to) return json({ sent: 0, pending: true, reason: "not_configured" });
-  const from = Deno.env.get("DOLL_ORDER_FROM") || "心伴訂單 <onboarding@resend.dev>";
+  const from = env("DOLL_ORDER_FROM") || "心伴訂單 <onboarding@resend.dev>";
 
   const { data: orders, error } = await admin.from("doll_orders").select("*")
     .eq("owner_id", user.id).is("notified_at", null).neq("status", "cancelled").order("id");
