@@ -2833,12 +2833,17 @@ function bgmEl(){ if(!bgm.el){ bgm.el=new Audio(BGM_LIST[bgm.i]); bgm.el.loop=fa
       if(bgmShould()){ const p=a.play(); if(p&&p.catch) p.catch(()=>{}); } };
     bgm.el.addEventListener('ended',next); bgm.el.addEventListener('error',()=>{ if(bgm.errs=(bgm.errs||0)+1, bgm.errs<=BGM_LIST.length) next(); }); bgm.el.addEventListener('playing',()=>{ bgm.errs=0; }); }
   return bgm.el; }
-function bgmFade(to,done){ const a=bgmEl(); clearInterval(bgm.fade); bgm.fade=setInterval(()=>{ const v=a.volume, step=0.03; if(Math.abs(v-to)<=step){ a.volume=to; clearInterval(bgm.fade); done&&done(); } else a.volume=v+(to>v?step:-step); },50); }
+// iPhone 的 Safari 不能用程式調音量（volume 永遠是 1），淡入淡出不會動，要直接播放／暫停
+const BGM_FIXED_VOL=(()=>{ try{ const t=new Audio(); t.volume=0.5; return Math.abs(t.volume-0.5)>0.01; }catch(e){ return true; } })();
+function bgmFade(to,done){ const a=bgmEl(); clearInterval(bgm.fade);
+  if(BGM_FIXED_VOL){ try{ a.volume=to; }catch(e){} done&&done(); return; }
+  let n=0; bgm.fade=setInterval(()=>{ const v=a.volume, step=0.03; n++;
+    if(Math.abs(v-to)<=step||n>60){ a.volume=to; clearInterval(bgm.fade); done&&done(); } else a.volume=Math.max(0,Math.min(1,v+(to>v?step:-step))); },50); }
 function bgmShould(){ return bgm.on&&bgm.unlocked&&view==='home'&&!document.hidden&&$('onboard').hidden&&!(care.mode==='listen'&&!$('careSheet').hidden); }
 function updateBgm(){ const b=$('bgmBtn'); if(b){ b.setAttribute('aria-pressed',bgm.on); b.setAttribute('aria-label',bgm.on?'背景音樂：開':'背景音樂：關'); }
   if(!bgm.unlocked) return; const a=bgmEl();
   if(bgmShould()){ if(a.paused){ const p=a.play(); if(p&&p.catch) p.catch(()=>{}); } bgmFade(bgm.vol); }
-  else if(!a.paused) bgmFade(0,()=>{ if(!bgmShould()) a.pause(); }); }
+  else if(!a.paused){ if(care.mode==='listen'&&!$('careSheet').hidden){ clearInterval(bgm.fade); a.pause(); try{ a.volume=0; }catch(e){} } else bgmFade(0,()=>{ if(!bgmShould()) a.pause(); }); } }
 function bgmUnlock(){ if(bgm.unlocked) return; bgm.unlocked=true; updateBgm(); }
 document.addEventListener('pointerdown',bgmUnlock,{capture:true}); document.addEventListener('keydown',bgmUnlock,{capture:true});
 document.addEventListener('visibilitychange',updateBgm);
