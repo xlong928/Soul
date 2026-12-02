@@ -2119,10 +2119,10 @@ const T={
 let pcN=0;
 const SAND=new Set(['pyramid','spire']);
 const WATER=new Set(['mbs','shells','bridge','statue']);
-// 這次打卡的地點：1 公里內的景點；附近沒有，就用同一個城市最近的景點（40 公里內）；都沒有就畫城市街景
+// 這次打卡的地點：1 公里內的景點；附近沒有就畫城市街景（2026-12-03 起不再借用 40 公里內最近的景點當背景）
 function placeOf(v){ const lm=(v.lm&&LMBY[v.lm])||nearestLm(v.lat,v.lon,SAME_POINT_KM); let city=(lm&&BY[lm.city])||nearestCity(v.lat,v.lon);
   if(!lm&&city&&kmBetween(city.lat,city.lon,v.lat,v.lon)>60) city=Object.assign({},city,{zh:'座標 '+(+v.lat).toFixed(2)+', '+(+v.lon).toFixed(2),en:(+v.lat).toFixed(2)+', '+(+v.lon).toFixed(2),far:true});
-  const scene=lm||nearestLm(v.lat,v.lon,40); return {lm,scene,city}; }
+  const scene=lm; return {lm,scene,city}; }
 function sky(h){ const [top,bot]=skyColors(h), n=nightAmount(h); return {top,bot,n}; }
 function skyBits(h,n,x0,x1,sun,skyC){ let s='';
   if(n>0.05){ const r=mulberry(7); for(let i=0;i<26;i++){ const x=x0+r()*(x1-x0), y=6+r()*80; s+='<circle cx="'+f1(x)+'" cy="'+f1(y)+'" r="'+(r()<0.25?1.5:1)+'" fill="#FFFBEA" opacity="'+f1(n)+'"/>'; } }
