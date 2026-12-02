@@ -54,6 +54,8 @@ GitHub Pages 是 https，所以可以用手機定位；Android 手機的 Chrome 
 | `DOLL_ORDER_TO` | 收訂單通知的信箱；Resend 未驗證網域前，只能寄到註冊 Resend 的信箱 |
 | `DOLL_ORDER_FROM` | （選填）寄件人，預設 `心伴訂單 <onboarding@resend.dev>` |
 
+名稱用底線或連字號都可以（例：`RESEND-API-KEY`）。設定好後，在 App「我的心伴」頁的「測試工具：寄測試訂單信」按「寄測試信」，會寄一封範例訂單信到負責人信箱（每個帳號 10 分鐘內最多 3 封）。
+
 ## 雲端帳號（Supabase）
 
 獨立網址版接上 Supabase 專案「Sound Companion DB」：

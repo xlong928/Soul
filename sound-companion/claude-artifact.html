@@ -1762,6 +1762,20 @@ function renderHome(){
         else if(pr.stage==='adult'){ const ob=hEl('button','ract go','訂購娃娃'); ob.type='button'; ob.addEventListener('click',()=>openDollOrder(id)); acts.appendChild(ob); } }
       li.appendChild(av); li.appendChild(tx); li.appendChild(acts); ul.appendChild(li); });
     c.appendChild(ul); body.appendChild(c);
+    if(SB.on){ const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：寄測試訂單信'));
+      t.appendChild(hEl('p','hnote','寄一封範例訂單信到負責人的信箱，確認「訂購實體娃娃」的通知信寄得出去。不會建立真的訂單。'));
+      const go=hEl('button','bigbtn','寄測試信'); go.type='button'; go.id='mailTest'; const out=hEl('p','hnote'); out.id='mailTestOut'; out.setAttribute('role','status');
+      const say=m=>{ out.textContent=m; toast(m); };
+      go.addEventListener('click',async()=>{ if(!SB.client||SB.offline||!navigator.onLine){ say('寄測試信需要網路，請連上網路後再試'); return; }
+        go.disabled=true; go.textContent='寄送中…'; out.textContent='';
+        try{ const res=await withTimeout(SB.client.functions.invoke('doll-order-email',{body:{test:true}}),20000); let d=res.data;
+          if(res.error){ try{ d=await res.error.context.json(); }catch(e){ d=null; } if(!d) throw res.error; }
+          if(d.sent) say('測試信已寄出到 '+(d.to||[]).join('、')+'，請到信箱收信（也看看垃圾郵件匣）。');
+          else if(d.reason==='not_configured') say('還沒設定寄信：請在 Supabase 的 Edge Function Secrets 填 RESEND_API_KEY 和 DOLL_ORDER_TO。');
+          else if(d.reason==='too_many') say('測試信 10 分鐘內最多寄 3 封，請稍後再試。');
+          else say('寄信失敗（Resend 回覆'+(d.status?' '+d.status:'')+'）：'+(d.message||d.error||'未知的錯誤'));
+        }catch(e){ say('寄信失敗：'+sbErr(e)); } finally{ go.disabled=false; go.textContent='寄測試信'; } });
+      t.appendChild(go); t.appendChild(out); body.appendChild(t); }
     { const t=hEl('section','hcard panel'); t.appendChild(hEl('h3',null,'測試工具：綁定測試流水號'));
       t.appendChild(hEl('p','hnote','輸入測試流水號（OWL-01-990001 到 OWL-01-990020），帳號就會多一隻用這個 ID 的心伴，先是一顆蛋。再用下面的「製作 NFC 貼紙」把牠的網址寫進貼紙，孵化後就能感應打卡。'));
       const lab=hEl('label','cifield'); lab.appendChild(document.createTextNode('測試流水號')); const inp=hEl('input'); inp.id='testSerial'; inp.className='obinput'; inp.placeholder='OWL-01-990001'; inp.autocomplete='off'; inp.spellcheck=false; lab.appendChild(inp); t.appendChild(lab);
