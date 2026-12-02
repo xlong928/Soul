@@ -2786,7 +2786,14 @@ function obClaim(){ ob.state='claiming'; renderOnboard();
 
 /* ---------- 首頁背景音樂：只在首頁循環播放；聽聲音、離開首頁、切到別的 App 時淡出 ---------- */
 const bgm={el:null,on:(()=>{ try{ return localStorage.getItem('fp-bgm')!=='off'; }catch(e){ return true; } })(),unlocked:false,fade:null,vol:0.35};
-function bgmEl(){ if(!bgm.el){ bgm.el=new Audio('home-bgm.mp3'); bgm.el.loop=true; bgm.el.preload='auto'; bgm.el.volume=0; } return bgm.el; }
+// 背景音樂清單：一首播完換下一首，輪流播放（從上次停下的那首接著播）
+const BGM_LIST=['home-bgm.mp3','bgm-fresh-morning-calm.mp3','bgm-garden-party.mp3'];
+bgm.i=(()=>{ try{ const n=+localStorage.getItem('fp-bgm-i'); return n>=0&&n<BGM_LIST.length?n:0; }catch(e){ return 0; } })();
+function bgmEl(){ if(!bgm.el){ bgm.el=new Audio(BGM_LIST[bgm.i]); bgm.el.loop=false; bgm.el.preload='auto'; bgm.el.volume=0;
+    const next=()=>{ bgm.i=(bgm.i+1)%BGM_LIST.length; try{ localStorage.setItem('fp-bgm-i',bgm.i); }catch(e){} const a=bgm.el, v=a.volume; a.src=BGM_LIST[bgm.i]; a.volume=v;
+      if(bgmShould()){ const p=a.play(); if(p&&p.catch) p.catch(()=>{}); } };
+    bgm.el.addEventListener('ended',next); bgm.el.addEventListener('error',()=>{ if(bgm.errs=(bgm.errs||0)+1, bgm.errs<=BGM_LIST.length) next(); }); bgm.el.addEventListener('playing',()=>{ bgm.errs=0; }); }
+  return bgm.el; }
 function bgmFade(to,done){ const a=bgmEl(); clearInterval(bgm.fade); bgm.fade=setInterval(()=>{ const v=a.volume, step=0.03; if(Math.abs(v-to)<=step){ a.volume=to; clearInterval(bgm.fade); done&&done(); } else a.volume=v+(to>v?step:-step); },50); }
 function bgmShould(){ return bgm.on&&bgm.unlocked&&view==='home'&&!document.hidden&&$('onboard').hidden&&!(care.mode==='listen'&&!$('careSheet').hidden); }
 function updateBgm(){ const b=$('bgmBtn'); if(b){ b.setAttribute('aria-pressed',bgm.on); b.setAttribute('aria-label',bgm.on?'背景音樂：開':'背景音樂：關'); }

@@ -10,6 +10,7 @@ NFC 聲音療癒娃娃的 Web App 原型：領取心伴、養育成長、用實�
 | `claude-artifact.html` | 同一份程式的 claude.ai Artifact 版（沒有 `<html>` 外框，由 claude.ai 包裝）。 |
 | `home-bgm.mp3` | 首頁背景音樂「Cozy Home Loop」。 |
 | `land50m.json`、`land10m.json` | 足跡星球用的 Natural Earth 陸地資料（50m／10m）。 |
+| `home-bgm.mp3`、`bgm-fresh-morning-calm.mp3`、`bgm-garden-party.mp3` | 小屋的背景音樂，三首依序輪流播放（播完換下一首，下次打開從上次那首接著播） |
 | `sw.js` | 把網頁存進手機，沒網路也能打開、打卡 |
 | `manifest.webmanifest`、`icon-*.png` | 加到主畫面時的名稱「心伴」與圖示 |
 | `supabase/` | 雲端資料庫（Supabase）的建表 SQL：心伴 ID 登記、撿到心伴通知。 |
