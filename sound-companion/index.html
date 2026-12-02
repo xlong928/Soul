@@ -306,6 +306,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline
 .dacct{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 8px;border-top:2px dashed var(--chip)}
 .dacct .obav{width:38px;height:38px;font-size:16px}
 .dacct>div{flex:1;min-width:0;display:flex;flex-direction:column}.dacct b{font-weight:400;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dacct small{font-size:12px;color:var(--muted)}
+.dver{display:block;width:100%;margin-top:6px;background:none;border:0;color:var(--muted);font-size:13px;padding:8px;min-height:36px;text-decoration:underline;text-underline-offset:3px}
+.verlist{list-style:none;margin:0;padding:0;display:grid;gap:14px;text-align:left;max-height:55vh;overflow:auto}.verlist h3{margin:0 0 4px;font-size:16px}.verlist h3 small{font-weight:400;color:var(--muted);margin-left:6px}.verlist ul{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;line-height:1.5}.obver{margin:6px 0 0;font-size:12px;color:var(--muted)}
 .dlogout{background:var(--panel);color:var(--ink);border:2px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;min-height:36px;flex:none}
 .dnote{margin-top:auto;font-size:12px;line-height:1.6;color:var(--muted);padding:12px 6px 0}
 @media (prefers-reduced-motion:no-preference){.dpanel{animation:din .22s ease-out}@keyframes din{from{transform:translateX(-24px);opacity:.4}}}
@@ -711,6 +713,7 @@ details.cidemo[open]>summary{margin-bottom:8px}
       <button class="ditem" type="button" data-go="owls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l3 2.5h8L19 5v9a7 7 0 0 1-14 0z"/><circle cx="9.5" cy="11.5" r="2"/><circle cx="14.5" cy="11.5" r="2"/><path d="M11.2 15h1.6L12 16.4z"/></svg>我的心伴</button>
       <p class="dnote">用手機感應心伴的 NFC 就能打卡，足跡會記到足跡星球，還會收到一張那個地方的明信片。</p>
       <div class="dacct"><span class="obav" id="dAv" aria-hidden="true">你</span><div><b id="dAcct">你的帳號</b><small>已登入</small></div><button type="button" class="dlogout" id="logoutBtn">登出</button></div>
+      <button type="button" class="dver" id="verBtn">版本</button>
     </div>
   </nav>
   <section id="onboard" aria-live="polite" aria-label="開始使用心伴"><div class="obwrap"><div class="obcard panel" id="obBody"><p class="obmuted">讀取帳號中…</p></div></div></section>
@@ -732,6 +735,8 @@ details.cidemo[open]>summary{margin-bottom:8px}
 <script>
 (function(){
 'use strict';
+// 軟體版本：主版號.次版號.修訂號（大改版.新功能.修正）。每次正式更新都要改這裡，並在下方 CHANGELOG 最上面新增一筆
+const APP_VERSION='1.0.0';
 // 網址帶著心伴 ID（例：…/sound-companion/#tap=OWL-01-000001）：iPhone 感應寫著網址的 NFC 貼紙會打開這裡。先記下來，登入完成後直接感應這隻
 const TAP_KEY='fp-tap', TAP_HOME='https://xlong928.github.io/Soul/sound-companion/';
 function tapStore(id){ try{ localStorage.setItem(TAP_KEY,JSON.stringify({id,t:Date.now()})); }catch(e){} }
@@ -2505,6 +2510,11 @@ function renderCi(){
     const h=hEl('h2',null,'已送出訂購！'); h.id='ciTitle'; p.appendChild(h);
     p.appendChild(hEl('p',null,'訂單編號 #'+ci.orderNo+'。我們收到後會用 email 聯絡你付款和寄送。收到娃娃後，帶著牠感應打卡，「'+nm+'」就會一起入鏡。'));
     const ok=btn('好','gold',()=>{ closeCi(); renderHome(); }); ok.style.width='100%'; p.appendChild(ok); host.appendChild(p); setTimeout(()=>ok.focus(),0); return; }
+  if(ci.state==='version'){ const p=hEl('div','csheet panel'); const h=hEl('h2',null,'版本紀錄'); h.id='ciTitle'; p.appendChild(h);
+    p.appendChild(hEl('p',null,'目前版本：'+verLabel()));
+    const ul=hEl('ul','verlist'); CHANGELOG.forEach(r=>{ const li=hEl('li'); const t=hEl('h3',null,'v'+r.v); t.appendChild(hEl('small',null,r.d)); li.appendChild(t);
+      const it=hEl('ul'); r.items.forEach(x=>it.appendChild(hEl('li',null,x))); li.appendChild(it); ul.appendChild(li); }); p.appendChild(ul);
+    const ok=btn('關閉','gold',()=>closeCi()); ok.style.width='100%'; p.appendChild(ok); host.appendChild(p); setTimeout(()=>ok.focus(),0); return; }
   if(ci.state==='logout'){ const p=hEl('div','csheet panel'); const h=hEl('h2',null,'要登出嗎？'); h.id='ciTitle'; p.appendChild(h);
     p.appendChild(hEl('p',null,'登出後會回到登入畫面。'+(ob.name?'「'+ob.name+'」':'這個帳號')+'的心伴、足跡、明信片和信件都會留在帳號裡，下次登入就能繼續。'));
     const row=hEl('div','cbtns'); const no=btn('取消','gold',()=>closeCi()); row.appendChild(no); row.appendChild(btn('登出','',doLogout)); p.appendChild(row);
@@ -2710,6 +2720,22 @@ function askLogout(){ closeDrawer(); ci.back=document.activeElement; ci.state='l
 function doLogout(){ if(SB.on){ clearInterval(SB.poll); try{ localStorage.removeItem(SB_USER_KEY); }catch(e){} SB.client.auth.signOut().catch(()=>{}).then(()=>location.reload()); return; } try{ localStorage.setItem(LOGOUT_KEY,'1'); }catch(e){}
   if(!$('careSheet').hidden) closeCare(); closeMail(); closeCi(true); ob.state='loggedout'; renderOnboard(); if(typeof updateBgm==='function') updateBgm(); }
 $('logoutBtn').addEventListener('click',askLogout);
+/* ---------- 軟體版本：每次正式更新都要把版本號加一，並在 CHANGELOG 最上面新增一筆（GitHub 的 CHANGELOG.md 同步） ---------- */
+const CHANGELOG=[
+  {v:'1.0.0',d:'2026-12-02',items:[
+    '第一個正式版本：開始記錄版本。',
+    'email 帳號登入；心伴 ID 由雲端資料庫依序發號，換手機也找得回來。',
+    '孵化後可以直接打卡；成年後直接打卡代表沒帶牠出門，明信片只有風景，小屋裡的心伴會抱怨 1 小時。',
+    '感應實體娃娃（Android NFC，或 iPhone 靠近貼紙開啟網址）打卡，心伴一定入鏡。',
+    '心伴成年後可以訂購實體打卡娃娃，訂單會用 email 通知負責人。',
+    '可以加到手機主畫面；沒有網路也能打開、打卡，資料連網後自動補送。',
+    '感應到別人的心伴可以通知主人，主人會收到位置。',
+    '背景音樂三首輪流播放。',
+    '移除測試工具、示範朋友、示範信件與示範足跡；打卡一定要用手機定位。']}
+];
+const verLabel=()=>'心伴 v'+APP_VERSION;
+$('verBtn').textContent='版本 '+APP_VERSION+'・更新紀錄';
+$('verBtn').addEventListener('click',()=>{ closeDrawer(); ci.back=document.activeElement; ci.state='version'; renderCi(); });
 function doLogin(){ try{ localStorage.removeItem(LOGOUT_KEY); }catch(e){} ob.state=ob.user?'confirm':'noaccount'; renderOnboard(); }
 function obNoAccount(){ ob.state='noaccount'; renderOnboard(); }
 async function obAccount(user){ ob.user=user; try{ const me=await user.me(); ob.name=(me&&me.name)||''; }catch(e){}
@@ -2745,6 +2771,7 @@ function renderOnboard(){
     const keep=()=>{ SB.f={email:em.value,pass:pw.value,name:nm?nm.value:SB.f.name}; };
     const sw=hEl('button','ghost',SB.signup?'已經有帳號了？登入':'還沒有帳號？註冊'); sw.type='button'; sw.id='sbSwitch'; sw.addEventListener('click',()=>{ keep(); SB.signup=!SB.signup; SB.msg=''; renderOnboard(); }); b.appendChild(sw);
     const lo=hEl('button','ghost','改用本機測試模式（不連資料庫）'); lo.type='button'; lo.addEventListener('click',()=>{ sbSetMode('local'); if(localUser()) startLocal(); else { ob.state='local'; renderOnboard(); } }); b.appendChild(lo);
+    b.appendChild(hEl('p','obver','心伴 v'+APP_VERSION));
     if(!SB.busy) setTimeout(()=>{ const f=[nm,em,pw].find(i=>i&&!i.value)||go; f.focus(); },0); return; }
   if(ob.state==='loggedout'){ b.appendChild(wm()); b.appendChild(hEl('h1',null,'你已經登出'));
     b.appendChild(hEl('p','obmuted','你的心伴和所有紀錄都還在帳號裡，重新登入就能繼續。'));

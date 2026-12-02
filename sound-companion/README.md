@@ -11,6 +11,7 @@ NFC 聲音療癒娃娃的 Web App 原型：領取心伴、養育成長、用實�
 | `home-bgm.mp3` | 首頁背景音樂「Cozy Home Loop」。 |
 | `land50m.json`、`land10m.json` | 足跡星球用的 Natural Earth 陸地資料（50m／10m）。 |
 | `home-bgm.mp3`、`bgm-fresh-morning-calm.mp3`、`bgm-garden-party.mp3` | 小屋的背景音樂，三首依序輪流播放（播完換下一首，下次打開從上次那首接著播） |
+| `CHANGELOG.md` | 版本紀錄與更新步驟 |
 | `sw.js` | 把網頁存進手機，沒網路也能打開、打卡 |
 | `manifest.webmanifest`、`icon-*.png` | 加到主畫面時的名稱「心伴」與圖示 |
 | `supabase/` | 雲端資料庫（Supabase）的建表 SQL：心伴 ID 登記、撿到心伴通知。 |
@@ -23,6 +24,11 @@ NFC 聲音療癒娃娃的 Web App 原型：領取心伴、養育成長、用實�
 3. 約一分鐘後會出現網址 `https://xlong928.github.io/Soul/sound-companion/`，用手機打開就能測。
 
 GitHub Pages 是 https，所以可以用手機定位；Android 手機的 Chrome 還能讀真的 NFC 貼紙。
+
+## 軟體版本
+
+- 目前版本：**v1.0.0**（2026-12-02）。App 選單最下方「版本・更新紀錄」可以看版本和更新內容，登入畫面下方也會顯示版本。
+- 每次正式更新都要記錄，步驟寫在 [CHANGELOG.md](CHANGELOG.md)。
 
 ## iPhone 測試人員：加到主畫面
 
