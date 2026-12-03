@@ -2953,7 +2953,9 @@ if(!window.THREE || !THREE.OrbitControls){
 }
 const stage=$('stage');
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,logarithmicDepthBuffer:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+// 手機畫面小、像素密度高：最多用 1.5 倍解析度畫星球，縮放、旋轉比較順（電腦維持 2 倍）
+const PHONE=Math.min(innerWidth,innerHeight)<=760;
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,PHONE?1.5:2));
 stage.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(38,1,0.00002,30);
@@ -3305,7 +3307,10 @@ function paintLand(g,P,win,list,glow){
   g.lineJoin='round'; g.lineCap='round';
   g.strokeStyle='#B8E7F7'; g.lineWidth=glow; g.stroke(path);
   g.fillStyle='#B9A6E8'; g.fill(path,'evenodd');
-  REGIONS.forEach(r=>{ const rp=geoPath(P,win,[r.poly]); g.save(); g.clip(rp); g.fillStyle=r.c; g.fill(path,'evenodd'); g.restore(); });
+  // 只上畫面裡看得到的大洲顏色（每一塊都要把整片陸地再填一次，放大時這裡最花時間）
+  const mx=(win.lon1-win.lon0)*0.06, my=(win.lat1-win.lat0)*0.06;
+  REGIONS.forEach(r=>{ const b=r.poly.bb; if(![-360,0,360].some(o=>!(b[1]+o<win.lon0-mx||b[0]+o>win.lon1+mx||b[3]<win.lat0-my||b[2]>win.lat1+my))) return;
+    const rp=geoPath(P,win,[r.poly]); g.save(); g.clip(rp); g.fillStyle=r.c; g.fill(path,'evenodd'); g.restore(); });
   return path; }
 function makeEarthReal(){
   const W=4096,H=2048, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
@@ -3320,14 +3325,22 @@ function makeEarthReal(){
   g.strokeStyle='#34475A'; g.lineWidth=4; g.stroke(lp);
   const t=new THREE.CanvasTexture(cv); t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); return t; }
 function forcePatch(){ if(patch) patch.alt=1e9; }
+// 細海岸線（3 MB）在背景執行緒下載、解碼，放大時畫面不會卡住；不支援就退回原本的方式
+function loadGeoWorker(name){ return new Promise((ok,no)=>{ let w;
+  try{ const src='const decodeGeo='+decodeGeo.toString()+';self.onmessage=async e=>{ try{ const r=await fetch(e.data); if(!r.ok) throw new Error(r.status); const d=decodeGeo(await r.json()); const bufs=[]; d.forEach(p=>p.rings.forEach(a=>bufs.push(a.buffer))); self.postMessage({d},bufs); }catch(err){ self.postMessage({err:String(err)}); } };';
+    w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'}))); }catch(e){ no(e); return; }
+  w.onmessage=e=>{ w.terminate(); e.data&&e.data.d?ok(e.data.d):no(new Error(e.data&&e.data.err)); };
+  w.onerror=e=>{ w.terminate(); no(e); };
+  w.postMessage(new URL('./land'+name+'.json',location.href).href); }); }
 function requestL10(){ if(GEO.req10) return; GEO.req10=true;
-  loadGeo('10m').then(d=>{ GEO.l10=d; forcePatch(); }).catch(()=>{ GEO.req10=false; }); }
-loadGeo('50m').then(d=>{ GEO.l50=d; const old=globe.material.map; globe.material.map=makeEarthReal(); globe.material.needsUpdate=true; old&&old.dispose(); forcePatch(); })
+  loadGeoWorker('10m').catch(()=>loadGeo('10m')).then(d=>{ GEO.l10=d; forcePatch(); }).catch(()=>{ GEO.req10=false; }); }
+loadGeo('50m').then(d=>{ GEO.l50=d; const old=globe.material.map; globe.material.map=makeEarthReal(); globe.material.needsUpdate=true; old&&old.dispose(); forcePatch(); setTimeout(requestL10,3000); })
   .catch(()=>{ /* 讀不到資料時沿用卡通版大陸 */ });
 
 /* ---------- 清晰地表：放大時依畫面重新繪製正在看的區域 ---------- */
 // 以向量資料（大陸、街區）重畫一塊貼圖，解析度跟著縮放走，邊緣不會因放大而模糊
-const PATCH_W=(innerWidth>760 && renderer.capabilities.maxTextureSize>=8192) ? 4096 : 2048;
+// 放大時重畫的清晰地表貼圖：手機用 1536（每次上傳到顯示卡的資料少約 40%），平板 2048，電腦 4096
+const PATCH_W=(innerWidth>760 && renderer.capabilities.maxTextureSize>=8192) ? 4096 : PHONE ? 1536 : 2048;
 const patchCv=document.createElement('canvas'); patchCv.width=patchCv.height=PATCH_W;
 const patchTex=new THREE.CanvasTexture(patchCv); patchTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
 const patchMat=toon(0xffffff,{map:patchTex,transparent:true});
@@ -3574,7 +3587,9 @@ function frame(){
     camera.lookAt(n.clone().addScaledVector(northOf(n),a*Math.tan(tl))); }
   camera.updateMatrixWorld();
   if(alt<0.9){ const n0=camera.position.clone().normalize(), t0=tiltOf(alt), ll=latLonOf(n0.clone().addScaledVector(northOf(n0),alt*Math.tan(t0)));
-    if(needPatch(ll[0],ll[1],alt) && performance.now()-(patch?patch.time:0)>(fly?260:120)) renderPatch(ll[0],ll[1],alt); }
+    // 縮放手勢進行中時少重畫（每次重畫一張大貼圖會卡一下），停下來再補畫清楚
+    const busy=!!pinch||zoomTo!=null, gap=busy?450:(fly?260:120);
+    if(needPatch(ll[0],ll[1],alt) && performance.now()-(patch?patch.time:0)>gap) renderPatch(ll[0],ll[1],alt); }
   if(patch){ patch.mesh.visible=alt<0.9; patchMat.opacity=THREE.MathUtils.clamp((0.9-alt)/0.25,0,1); }
   const dist=camera.position.length(), cdir=tmp.copy(camera.position).normalize();
   hull.visible=alt>0.03;
