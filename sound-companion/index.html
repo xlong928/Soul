@@ -819,7 +819,28 @@ const LMRAW = [
  ['liberty','newyork','自由女神像','Statue of Liberty',40.6892,-74.0445,'statue'],
  ['empire','newyork','帝國大廈','Empire State Building',40.7484,-73.9857,'stack',{c:0xD9D2C2}],
  ['opera','sydney','雪梨歌劇院','Sydney Opera House',-33.8568,151.2153,'shells'],
- ['harbour','sydney','雪梨港灣大橋','Sydney Harbour Bridge',-33.8523,151.2108,'bridge']
+ ['harbour','sydney','雪梨港灣大橋','Sydney Harbour Bridge',-33.8523,151.2108,'bridge'],
+ // 機場（2026-12-03）：機場很大，r＝在幾公里內都算這個機場
+ ['tpe','taoyuan','桃園國際機場','Taoyuan Intl Airport',25.0797,121.2342,'airport',{r:3}],
+ ['tsa','taipei','松山機場','Taipei Songshan Airport',25.0694,121.5517,'airport',{r:1.5}],
+ ['khh','kaohsiung','高雄國際機場','Kaohsiung Intl Airport',22.5771,120.3500,'airport',{r:2}],
+ ['rmq','taichung','台中國際機場','Taichung Intl Airport',24.2647,120.6206,'airport',{r:2}],
+ ['tnn','tainan','台南機場','Tainan Airport',22.9504,120.2059,'airport',{r:1.5}],
+ ['hun','hualien','花蓮機場','Hualien Airport',24.0231,121.6178,'airport',{r:1.5}],
+ ['ttt','taitung','台東機場','Taitung Airport',22.7550,121.1018,'airport',{r:1.5}],
+ ['nrt','tokyo','成田國際機場','Narita Intl Airport',35.7720,140.3929,'airport',{r:3}],
+ ['hnd','tokyo','羽田機場','Haneda Airport',35.5494,139.7798,'airport',{r:3}],
+ ['kix','osaka','關西國際機場','Kansai Intl Airport',34.4320,135.2304,'airport',{r:3}],
+ ['icn','seoul','仁川國際機場','Incheon Intl Airport',37.4602,126.4407,'airport',{r:3}],
+ ['hkg','hongkong','香港國際機場','Hong Kong Intl Airport',22.3080,113.9185,'airport',{r:3}],
+ ['sin','singapore','樟宜機場','Changi Airport',1.3644,103.9915,'airport',{r:3}],
+ ['bkk','bangkok','蘇凡納布機場','Suvarnabhumi Airport',13.6900,100.7501,'airport',{r:3}],
+ ['dxb','dubai','杜拜國際機場','Dubai Intl Airport',25.2532,55.3657,'airport',{r:3}],
+ ['lhr','london','希斯洛機場','Heathrow Airport',51.4700,-0.4543,'airport',{r:3}],
+ ['cdg','paris','戴高樂機場','Charles de Gaulle Airport',49.0097,2.5479,'airport',{r:3}],
+ ['jfk','newyork','甘迺迪國際機場','JFK Intl Airport',40.6413,-73.7781,'airport',{r:3}],
+ ['lax','la','洛杉磯國際機場','Los Angeles Intl Airport',33.9416,-118.4085,'airport',{r:3}],
+ ['syd','sydney','雪梨機場','Sydney Airport',-33.9399,151.1753,'airport',{r:3}]
 ];
 const LANDMARKS = LMRAW.map(r=>({id:r[0],city:r[1],zh:r[2],en:r[3],lat:r[4],lon:r[5],type:r[6],o:r[7]||{}}));
 const LMBY = Object.fromEntries(LANDMARKS.map(l=>[l.id,l]));
@@ -1340,7 +1361,8 @@ const fmt = t => { const d=new Date(t); return d.getFullYear()+'/'+pad(d.getMont
 const fmtT = t => { const d=new Date(t); return pad(d.getHours())+':'+pad(d.getMinutes()); };
 const fmtG = v => (v.lat>=0?'N ':'S ')+Math.abs(v.lat).toFixed(4)+'°, '+(v.lon>=0?'E ':'W ')+Math.abs(v.lon).toFixed(4)+'°';
 function nearestCity(lat,lon){ let best=null,bd=1e9; CITIES.forEach(c=>{ const d=kmBetween(c.lat,c.lon,lat,lon); if(d<bd){bd=d;best=c;} }); return best; }
-function nearestLm(lat,lon,maxKm){ let best=null,bd=maxKm; LANDMARKS.forEach(l=>{ const d=kmBetween(l.lat,l.lon,lat,lon); if(d<bd){bd=d;best=l;} }); return best; }
+// 找最近的景點：一般景點在 maxKm 內；機場這類很大的景點用自己的範圍 o.r（公里）
+function nearestLm(lat,lon,maxKm){ let best=null,bd=Infinity; LANDMARKS.forEach(l=>{ const d=kmBetween(l.lat,l.lon,lat,lon), lim=Math.max(maxKm,(l.o&&l.o.r)||0); if(d<lim&&d<bd){bd=d;best=l;} }); return best; }
 
 /* ---------- UI ---------- */
 let selected = null;
@@ -2113,6 +2135,12 @@ const T={
   bridge(){ const c='#9AA7B4'; let s=P('M122,138 Q205,46 288,138 L278,138 Q205,62 132,138 Z',c);
     for(let x=146;x<=266;x+=12){ const t=(x-122)/166, yo=138-Math.sin(t*Math.PI)*88; s+=Ln('M'+x+','+f1(Math.min(136,yo+6))+' L'+x+',136',1.2); }
     return s+R(104,134,196,6,c)+R(106,112,22,54,'#D9C9A8')+R(278,112,22,54,'#D9C9A8')+Ln('M106,124 L128,124 M278,124 L300,124',1.4); },
+  airport(){ let s='';
+    s+=R(116,96,14,70,'#EEF2F5')+P('M108,96 L138,96 L134,78 L112,78 Z','#8CC4E6')+R(110,72,26,6,'#5D6E7A')+Ln('M123,72 L123,58',2.2)+C(123,56,2.4,'#E85D4F');
+    s+=P('M144,132 Q210,108 282,132 Z','#A9C2D6')+R(148,132,130,34,'#E4EDF4')+windows(154,270,138,154,8,8,'#8CC4E6')+R(203,150,20,16,'#5D6E7A');
+    s+='<g transform="translate(224 56) rotate(-14)">'+P('M-28,-5 L-36,-20 L-29,-20 L-18,-5 Z','#E85D4F')+P('M-34,0 Q-31,-6 -18,-6 L26,-6 Q36,-4 39,0 Q36,5 26,5 L-18,5 Q-31,5 -34,0 Z','#FFFFFF')
+      +P('M-4,1 L-16,20 L-7,20 L12,1 Z','#C9D6E2')+windows(-14,22,-3,-3,6,6,'#8CC4E6')+'</g>';
+    return s+Ln('M240,44 L276,36',1.6,'#FFFFFF')+Ln('M236,52 L268,48',1.6,'#FFFFFF'); },
   city(){ return [[150,112,28,54,'#F4C7A1'],[176,86,30,80,'#A9CDE8'],[204,100,26,66,'#F7E3A3'],[228,72,30,94,'#C7B8E8'],[256,108,28,58,'#B8E0C8']]
     .map(([x,y,w,h,f])=>R(x,y,w,h,f)+windows(x+5,x+w-8,y+7,160,7,9,'#FFFFFF')).join('')+Ln('M243,72 L243,58',2.2); }
 };
