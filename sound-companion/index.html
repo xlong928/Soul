@@ -1235,7 +1235,7 @@ async function sbReconnect(){ if(!SB.on||!navigator.onLine||sbReconnecting) retu
     if(!ses){ if(!r.error) toast('登入已過期，請登出後重新登入；離線的資料會在登入後補送'); return; }
     SB.offline=false; await sbFlush(); await sbSync().catch(()=>{}); sbLoadFound(); setSync();
   }catch(e){} finally{ sbReconnecting=false; } }
-window.addEventListener('online',()=>{ if(SB.on){ setSync(); sbReconnect(); } });
+window.addEventListener('online',()=>{ if(SB.on){ setSync(); sbReconnect(); } setTimeout(()=>{ if(typeof poiBackfill==='function') poiBackfill(); },3000); });
 window.addEventListener('offline',()=>{ if(SB.on){ setSync(); toast('目前沒有網路，仍然可以打卡'); } });
 // 領取：雲端帳號向資料庫要一個新的流水號（fixed＝綁定測試流水號）；本機模式照舊在裝置上產生
 function claimAny(fixed){ if(!SB.on) return Promise.resolve(claimOwl(fixed));
@@ -2141,14 +2141,67 @@ const T={
     s+='<g transform="translate(224 56) rotate(-14)">'+P('M-28,-5 L-36,-20 L-29,-20 L-18,-5 Z','#E85D4F')+P('M-34,0 Q-31,-6 -18,-6 L26,-6 Q36,-4 39,0 Q36,5 26,5 L-18,5 Q-31,5 -34,0 Z','#FFFFFF')
       +P('M-4,1 L-16,20 L-7,20 L12,1 Z','#C9D6E2')+windows(-14,22,-3,-3,6,6,'#8CC4E6')+'</g>';
     return s+Ln('M240,44 L276,36',1.6,'#FFFFFF')+Ln('M236,52 L268,48',1.6,'#FFFFFF'); },
+  // ---- 通用插畫（2026-12-12）：附近地點自動查到的公園、山、海灘、夜市、博物館、教堂、清真寺、城堡、湖、瀑布、一般景點
+  park(){ const tree=(x,y,r,h)=>R(x-3,y,6,h,'#9A6B46')+C(x,y,r,'#5DBB63')+C(x-r*0.35,y-r*0.3,r*0.45,'#7FD07F',false);
+    let s=P('M188,166 C194,150 214,140 238,134 L248,137 C228,145 214,154 210,166 Z','#EAD9B0');
+    s+=tree(212,100,20,66)+tree(152,118,22,48)+tree(264,108,26,58);
+    s+=R(170,148,36,5,'#B9855A')+R(170,140,36,4,'#B9855A')+Ln('M174,153 L174,162 M202,153 L202,162',2.4);
+    [[132,160,'#FF8FA3'],[140,163,'#FFD166'],[244,160,'#FF8FA3'],[284,162,'#FFD166']].forEach(([x,y,c])=>{ s+=C(x,y,3.2,c); });
+    return s; },
+  mountain(){ let s=P('M108,166 L172,82 L208,124 L236,96 L296,166 Z','#86C489')+P('M152,166 L214,92 L280,166 Z','#5FAF6A');
+    s+=P('M214,92 L202,108 L210,106 L216,114 L222,105 L228,108 Z','#FFFFFF')+P('M172,82 L162,96 L170,94 L176,100 Z','#FFFFFF');
+    s+=Ln('M214,96 L214,78',2)+P('M214,78 L228,82 L214,86 Z','#E85D4F');
+    s+='<path d="M196,166 C204,150 222,142 226,128 C230,118 220,110 216,100" fill="none" stroke="#F2E2B8" stroke-width="2.4" stroke-dasharray="4 4" stroke-linecap="round"/>';
+    return s; },
+  beach(){ let s=R(96,122,206,46,'#7FCBEA')+Ln('M112,134 l14,0 M150,142 l18,0 M204,132 l12,0 M226,148 l16,0 M140,154 l12,0',2,'#FFFFFF');
+    s+='<path d="M252,166 C252,142 256,120 264,100" fill="none" stroke="#9A6B46" stroke-width="6" stroke-linecap="round"/>';
+    s+=P('M264,100 C250,92 236,96 228,106 C242,100 254,102 264,100 Z','#4FAE5C')+P('M264,100 C276,90 288,92 294,102 C284,96 274,98 264,100 Z','#4FAE5C')+P('M264,100 C258,86 262,76 272,70 C268,82 268,92 264,100 Z','#5DBB63')+P('M264,100 C254,104 246,114 244,124 C252,114 258,108 264,100 Z','#5DBB63');
+    s+=Ln('M180,124 L180,166',2.4)+'<path d="M152,126 A28,20 0 0 1 208,126 Z" fill="#FF7A6B" '+S+'/>'+'<path d="M171,126 A9,20 0 0 1 189,126 Z" fill="#FFFFFF"/>';
+    return s; },
+  market(){ let s=Ln('M118,106 Q200,124 290,104',1.6);
+    [[136,113],[164,118],[192,121],[220,120],[248,116],[276,109]].forEach(([x,y])=>{ s+=Ln('M'+x+','+(y-2)+' L'+x+','+(y+3),1.4)+'<ellipse cx="'+x+'" cy="'+(y+9)+'" rx="6" ry="7" fill="#F2564A" '+S+'/>'; });
+    [[122,'#F7C548'],[160,'#7CC6E8'],[198,'#F28C8C'],[236,'#9ED68A']].forEach(([x,c])=>{ s+=R(x,136,36,30,'#F6E7C8')+R(x+4,148,28,10,'#FFFFFF')+P('M'+(x-3)+',138 L'+(x+39)+',138 L'+(x+36)+',128 L'+x+',128 Z',c);
+      for(let k=0;k<4;k++) s+=P('M'+(x+k*9)+',138 l4.5,6 l4.5,-6 Z',c); });
+    return s; },
+  museum(){ let s=R(128,156,144,10,'#E8E2D4')+R(136,148,128,8,'#EEE8DA')+R(144,114,112,34,'#F6F1E6');
+    for(let i=0;i<6;i++) s+=R(150+i*18.4,116,8,32,'#FFFFFF');
+    s+=R(140,106,120,8,'#EEE8DA')+P('M136,106 L200,78 L264,106 Z','#F6F1E6')+C(200,95,5,'#E9C46A');
+    return s; },
+  church(){ let s=R(170,106,60,60,'#F4EEE6')+P('M164,108 L200,80 L236,108 Z','#C9573F');
+    s+=R(191,58,18,24,'#F4EEE6')+P('M188,60 L200,40 L212,60 Z','#C9573F')+Ln('M200,40 L200,28 M195,33 L205,33',2.4);
+    s+='<path d="M191,166 L191,146 A9,9 0 0 1 209,146 L209,166 Z" fill="#8A5A3C" '+S+'/>'+C(200,124,7,'#8CC4E6')+R(176,118,8,14,'#8CC4E6',3)+R(216,118,8,14,'#8CC4E6',3);
+    return s; },
+  mosque(){ let s=R(146,120,108,46,'#F3EBDD')+'<path d="M166,120 A34,34 0 0 1 234,120 Z" fill="#4FA3C4" '+S+'/>'+Ln('M200,86 L200,74',2.2)+C(200,72,2.6,'#E9C46A');
+    [[128,'#F3EBDD'],[262,'#F3EBDD']].forEach(([x,c])=>{ s+=R(x,82,12,84,c)+P('M'+(x-2)+',84 L'+(x+6)+',66 L'+(x+14)+',84 Z','#4FA3C4')+R(x-2,104,16,4,'#E3D6BE'); });
+    s+='<path d="M190,166 L190,148 A10,10 0 0 1 210,148 L210,166 Z" fill="#4FA3C4" '+S+'/>'+windows(158,180,132,140,8,10,'#4FA3C4')+windows(220,242,132,140,8,10,'#4FA3C4');
+    return s; },
+  castle(){ let s=R(142,112,116,54,'#D9CFC0'); for(let x=142;x<258;x+=14) s+=R(x,104,8,8,'#D9CFC0');
+    [[124],[250]].forEach(([x])=>{ s+=R(x,86,26,80,'#E3DACB')+P('M'+(x-4)+',88 L'+(x+13)+',62 L'+(x+30)+',88 Z','#5A7FB5')+R(x+9,104,8,12,'#5A7FB5',3); });
+    s+='<path d="M186,166 L186,140 A14,14 0 0 1 214,140 L214,166 Z" fill="#8A5A3C" '+S+'/>'+Ln('M190,148 L210,148 M190,156 L210,156',1.4,'#5E3B26');
+    return s; },
+  lake(){ let s=P('M96,144 C130,104 168,104 200,130 C226,108 262,98 304,134 L304,150 L96,150 Z','#8CC98A')+P('M150,140 C170,118 196,116 214,134 Z','#6DB474');
+    s+=R(96,140,208,28,'#8FD0EA')+Ln('M120,150 l16,0 M170,156 l20,0 M232,150 l14,0 M262,158 l18,0',2,'#FFFFFF');
+    s+=P('M222,150 L252,150 L246,157 L228,157 Z','#C98A4B')+Ln('M237,150 L237,134',1.6)+P('M237,134 L248,146 L237,146 Z','#FFFFFF');
+    return s; },
+  waterfall(){ let s=P('M116,166 L128,80 C150,70 170,74 186,68 L216,68 C236,74 256,70 272,78 L286,166 Z','#9AA7A0');
+    s+=P('M124,92 C150,74 176,82 186,70 L216,70 C230,82 256,76 278,90 L276,98 C254,88 232,96 218,84 L186,84 C172,96 148,88 126,102 Z','#6DB474');
+    s+=R(186,70,30,92,'#CFEFFB')+Ln('M194,76 L194,156 M202,74 L202,150 M210,78 L210,158',1.6,'#FFFFFF');
+    [[188,162,6],[200,160,7],[214,162,6]].forEach(([x,y,r])=>{ s+=C(x,y,r,'#FFFFFF'); });
+    return s; },
+  spot(){ const tree=(x,y,r,h)=>R(x-3,y,6,h,'#9A6B46')+C(x,y,r,'#5DBB63');
+    let s=tree(140,112,20,54)+tree(272,106,22,60);
+    s+=R(176,118,6,48,'#9A6B46')+R(222,118,6,48,'#9A6B46')+R(164,86,76,46,'#FFF6E0',6)+R(170,92,64,34,'#BFE6F7',3);
+    s+=P('M172,124 L190,104 L202,116 L212,106 L232,124 Z','#7DBE7A')+C(222,100,4,'#FFC93C');
+    [[160,162,'#FF8FA3'],[170,164,'#FFD166'],[236,163,'#FF8FA3'],[246,161,'#FFD166']].forEach(([x,y,c])=>{ s+=C(x,y,3.2,c); });
+    return s; },
   city(){ return [[150,112,28,54,'#F4C7A1'],[176,86,30,80,'#A9CDE8'],[204,100,26,66,'#F7E3A3'],[228,72,30,94,'#C7B8E8'],[256,108,28,58,'#B8E0C8']]
     .map(([x,y,w,h,f])=>R(x,y,w,h,f)+windows(x+5,x+w-8,y+7,160,7,9,'#FFFFFF')).join('')+Ln('M243,72 L243,58',2.2); }
 };
 let pcN=0;
-const SAND=new Set(['pyramid','spire']);
-const WATER=new Set(['mbs','shells','bridge','statue']);
+const SAND=new Set(['pyramid','spire','beach']);
+const WATER=new Set(['mbs','shells','bridge','statue','lake','waterfall']);
 // 這次打卡的地點：1 公里內的景點；附近沒有就畫城市街景（2026-12-03 起不再借用 40 公里內最近的景點當背景）
-function placeOf(v){ const lm=(v.lm&&LMBY[v.lm])||nearestLm(v.lat,v.lon,SAME_POINT_KM); let city=(lm&&BY[lm.city])||nearestCity(v.lat,v.lon);
+function placeOf(v){ const lm=(v.lm&&LMBY[v.lm])||nearestLm(v.lat,v.lon,SAME_POINT_KM)||poiLm(v.poi); let city=(lm&&BY[lm.city])||nearestCity(v.lat,v.lon);
   if(!lm&&city&&kmBetween(city.lat,city.lon,v.lat,v.lon)>60) city=Object.assign({},city,{zh:'座標 '+(+v.lat).toFixed(2)+', '+(+v.lon).toFixed(2),en:(+v.lat).toFixed(2)+', '+(+v.lon).toFixed(2),far:true});
   const scene=lm; return {lm,scene,city}; }
 function sky(h){ const [top,bot]=skyColors(h), n=nightAmount(h); return {top,bot,n}; }
@@ -2388,7 +2441,8 @@ function geoStop(){ if(LOC.watch!=null){ try{ navigator.geolocation.clearWatch(L
 const geoMode=()=>(!LOC.supported||LOC.demo||LOC.err)?'demo':LOC.pos?'gps':'wait';
 function renderCiLoc(){ const box=$('ciLoc'); if(!box) return; box.textContent=''; const m=geoMode();
   const link=(t,f)=>{ const a=hEl('button','cilink',t); a.type='button'; a.addEventListener('click',f); return a; };
-  if(m==='gps'){ const pl=PC.placeOf({lat:LOC.pos.lat,lon:LOC.pos.lon,lm:null}); const r=hEl('div','ciloc');
+  if(m==='gps'){ const pq=poiCached(LOC.pos.lat,LOC.pos.lon); const pl=PC.placeOf({lat:LOC.pos.lat,lon:LOC.pos.lon,lm:null,poi:pq||null}); const r=hEl('div','ciloc');
+    if(pq===undefined&&!pl.lm&&poiOnline()) poiLookup(LOC.pos.lat,LOC.pos.lon).then(()=>{ if(ci.state==='nfc') renderCiLoc(); }).catch(()=>{});
     r.appendChild(hEl('span',null,'目前位置')); r.appendChild(hEl('b',null,(pl.lm?pl.lm.zh+'・':'')+pl.city.zh)); r.appendChild(hEl('small',null,'手機定位・誤差約 '+LOC.pos.acc+' 公尺')); box.appendChild(r);
     if(!SB.on) box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
   if(m==='wait'){ box.appendChild(hEl('p','ciwait',navigator.onLine?'正在取得手機定位…':'正在取得手機定位…目前沒有網路，定位可能要等一兩分鐘，請到戶外空曠的地方。')); if(!SB.on) box.appendChild(link('改用示範地點',()=>{ LOC.demo=true; geoStop(); renderCi(); })); return; }
@@ -2398,9 +2452,86 @@ function renderCiLoc(){ const box=$('ciLoc'); if(!box) return; box.textContent='
   if(LOC.err&&!LOC.demo) box.appendChild(hEl('p','cinote',LOC.err==='denied'?'沒有定位權限（在 claude.ai 頁面裡無法使用定位），先用示範地點。':LOC.err==='unsupported'?'這台裝置不能定位，先用示範地點。':'暫時取不到定位，先用示範地點。'));
   box.appendChild(spotField());
   if(LOC.supported&&(LOC.demo||LOC.err==='unavailable')) box.appendChild(link('改用手機定位',()=>{ LOC.demo=false; LOC.err=null; geoStart(); renderCi(); })); }
+/* ---------- 附近地點（2026-12-12）：打卡位置附近沒有內建景點時，用 OpenStreetMap 查 1 公里內的景點、公園、廟宇、車站、海灘…
+   查到的地名與類型存在打卡紀錄的 poi 欄位，明信片用對應類型的插畫。要有網路（claude.ai 版不能連外，所以不會查） ---------- */
+// 附近地點查詢服務：Photon（komoot 提供，以 OpenStreetMap 資料為基礎，免費、公平使用）
+const POI_URL='https://photon.komoot.io/reverse';
+// [OSM 標籤 key, 值（正規表示式）, 插畫類型, 權重]
+const POI_RULES=[
+  ['aeroway','^aerodrome$','airport',1.15],
+  ['tourism','^theme_park$','wheel',1.05],
+  ['tourism','^zoo$','park',1],
+  ['tourism','^(museum|gallery|aquarium)$','museum',1],
+  ['tourism','^(attraction|viewpoint)$','spot',1],
+  ['historic','^(castle|fort)$','castle',1],
+  ['historic','.','spot',0.9],
+  ['natural','^(peak|volcano)$','mountain',1],
+  ['natural','^beach$','beach',1.05],
+  ['waterway','^waterfall$','waterfall',1],
+  ['natural','^water$','lake',0.85],
+  ['leisure','^(park|garden|nature_reserve)$','park',0.85],
+  ['amenity','^place_of_worship$','worship',0.8],
+  ['railway','^station$','station',0.75],
+  ['amenity','^marketplace$','market',0.75],
+  ['amenity','^university$','museum',0.65],
+  ['leisure','^stadium$','park',0.65]
+];
+const POI_TAGS=['aeroway:aerodrome','tourism:theme_park','tourism:zoo','tourism:museum','tourism:gallery','tourism:aquarium','tourism:attraction','tourism:viewpoint','historic',
+  'natural:peak','natural:volcano','natural:beach','waterway:waterfall','natural:water','leisure:park','leisure:garden','leisure:nature_reserve','amenity:place_of_worship',
+  'railway:station','amenity:marketplace','amenity:university','leisure:stadium'];
+const POI_KEY='fp-poi-cache', POI={mem:null,busy:new Map()};
+const poiOnline=()=>!(window.claude&&window.claude.use)&&typeof fetch==='function'&&navigator.onLine;
+const poiCellKey=(lat,lon)=>lat.toFixed(3)+','+lon.toFixed(3);
+function poiCache(){ if(POI.mem) return POI.mem; try{ POI.mem=JSON.parse(localStorage.getItem(POI_KEY)||'{}')||{}; }catch(e){ POI.mem={}; } return POI.mem; }
+function poiCacheSet(k,v){ const c=poiCache(); c[k]={v,t:Date.now()}; const ks=Object.keys(c); if(ks.length>300) ks.sort((a,b)=>c[a].t-c[b].t).slice(0,ks.length-300).forEach(x=>delete c[x]); try{ localStorage.setItem(POI_KEY,JSON.stringify(c)); }catch(e){} }
+// 一般景點從名稱猜插畫（例如「士林夜市」用夜市、「九份老街」用老街攤販）
+const POI_NAME_KINDS=[[/寺|廟|宮$|宮\b|殿|祠|觀音|城隍|temple/i,'temple'],[/神社|shrine/i,'torii'],[/教堂|教會|church|cathedral/i,'church'],[/夜市|市場|老街|商店街|market/i,'market'],
+  [/海灘|沙灘|海水浴場|beach/i,'beach'],[/瀑布|滝|falls?\b/i,'waterfall'],[/湖|潭|lake/i,'lake'],[/公園|花園|植物園|森林|park|garden/i,'park'],[/博物館|博物院|美術館|紀念館|museum|gallery/i,'museum'],
+  [/車站|駅|station/i,'station'],[/機場|空港|airport/i,'airport'],[/城堡|城跡|城$|castle/i,'castle'],[/山$|峰|岳|步道|登山|mount|peak|trail/i,'mountain']];
+function poiKindByName(n){ const r=POI_NAME_KINDS.find(x=>x[0].test(n)); return r?r[1]:null; }
+// 宗教場所從名稱判斷是教堂、神社、清真寺，其他（廟、寺、宮）用廟宇插畫
+function poiKind(rule,tags){ if(rule[2]==='worship'){ const n=tags.name||''; return /神社|shrine|jinja/i.test(n)?'torii':/教會|教堂|堂$|church|cathedral|chapel|聖母/i.test(n)?'church':/清真|mosque|masjid/i.test(n)?'mosque':'temple'; }
+  if(rule[2]==='spot'&&tags.tourism==='viewpoint') return 'mountain'; return rule[2]; }
+async function poiQuery(lat,lon){ const u=POI_URL+'?lat='+lat.toFixed(5)+'&lon='+lon.toFixed(5)+'&radius=1&limit=15&'+POI_TAGS.map(t=>'osm_tag='+encodeURIComponent(t)).join('&');
+  const ctl=typeof AbortController==='function'?new AbortController():null, tm=setTimeout(()=>ctl&&ctl.abort(),10000);
+  try{ const res=await fetch(u,{signal:ctl?ctl.signal:undefined}); if(!res.ok) throw new Error('poi '+res.status); const j=await res.json(); return j.features||[]; } finally{ clearTimeout(tm); } }
+function poiPick(fs,lat,lon){ let best=null, bs=-1e9;
+  (fs||[]).forEach(f=>{ const pr=f.properties||{}, name=pr.name, c=f.geometry&&f.geometry.coordinates; if(!name||!c) return;
+    const tags={[pr.osm_key]:pr.osm_value}, rule=POI_RULES.find(r=>tags[r[0]]!=null&&new RegExp(r[1]).test(tags[r[0]])); if(!rule) return;
+    if(rule[2]==='lake'&&!/湖|潭|池|水庫|lake|reservoir|pond/i.test(name)) return;
+    const d=kmBetween(lat,lon,c[1],c[0]); if(d>1.2) return; let sc=rule[3]-d*0.45;
+    // 人就站在這個公園、湖、海灘…的範圍裡：優先用它（不然常被裡面的小景點搶走）
+    const ex=pr.extent; if(ex&&lon>=ex[0]&&lon<=ex[2]&&lat<=ex[1]&&lat>=ex[3]&&/park|lake|beach|museum|wheel|market|airport/.test(rule[2])) sc+=0.3;
+    let k=poiKind(rule,{name,tourism:pr.osm_key==='tourism'?pr.osm_value:''}); if(k==='spot') k=poiKindByName(name)||k;
+    if(sc>bs){ bs=sc; best={n:String(name).slice(0,30),k,lat:+(+c[1]).toFixed(5),lon:+(+c[0]).toFixed(5)}; } });
+  return best; }
+// 查一個位置附近的地點（同一個約 100 公尺格子只查一次，結果記在手機）；回傳 {n,en,k,lat,lon} 或 null
+function poiLookup(lat,lon){ const k=poiCellKey(lat,lon), c=poiCache()[k]; if(c&&Date.now()-c.t<30*864e5) return Promise.resolve(c.v);
+  if(!poiOnline()) return Promise.reject(new Error('offline')); if(POI.busy.has(k)) return POI.busy.get(k);
+  const pr=poiQuery(lat,lon).then(els=>{ const v=poiPick(els,lat,lon); poiCacheSet(k,v); return v; }).finally(()=>POI.busy.delete(k)); POI.busy.set(k,pr); return pr; }
+function poiCached(lat,lon){ const c=poiCache()[poiCellKey(lat,lon)]; return c?c.v:undefined; }
+// 明信片用的景點物件（和內建景點同樣的欄位）
+function poiLm(p){ if(!p||!p.n) return null; const zh=p.n.length>14?p.n.slice(0,13)+'…':p.n; return {id:'poi',zh,en:p.en||p.n,lat:p.lat,lon:p.lon,type:p.k||'spot',o:{},poi:true}; }
+// 打卡紀錄補上附近地點，畫面跟著更新
+function patchVisitsAt(t,patch){ let hit=false;
+  Object.keys(store.items).forEach(city=>{ const p=store.items[city]; if(!p||!p.visits) return; let h=false;
+    const vs=p.visits.map(x=>{ x=vis(x); if(x.t===t){ h=true; return Object.assign({},x,patch); } return x; });
+    if(h){ hit=true; const np=Object.assign({},p,{visits:vs}); store.items[city]=np; if(store.col) store.col.doc(city).set(np).catch(()=>{}); } });
+  if(hit){ saveLocal(); refreshAll(); if(ci.v&&ci.v.t===t){ Object.assign(ci.v,patch); if(ci.state==='view'||ci.state==='done') renderCi(); } } return hit; }
+function needsPoi(v){ return v&&v.src==='gps'&&!v.lm&&!v.poi&&!v.pq&&v.lat!=null&&!nearestLm(v.lat,v.lon,SAME_POINT_KM); }
+// 打卡後：還沒有地點的紀錄去查一次（查不到就記下 pq，不再重查）
+function poiFill(v){ if(!needsPoi(v)||!poiOnline()) return Promise.resolve();
+  return poiLookup(v.lat,v.lon).then(p=>{ patchVisitsAt(v.t,p?{poi:p}:{pq:1}); }).catch(()=>{}); }
+// 打開 App 時：補查以前沒有地點的打卡（新的先查，一次最多 8 筆，每筆間隔一點時間）
+let poiBackfilling=false;
+async function poiBackfill(){ if(poiBackfilling||!poiOnline()) return; poiBackfilling=true;
+  try{ const seen=new Set(), todo=myVisits().slice().reverse().filter(v=>{ if(seen.has(v.t)||!needsPoi(v)) return false; seen.add(v.t); return true; }).slice(0,8);
+    for(const v of todo){ await poiFill(v); await new Promise(r=>setTimeout(r,1500)); } }
+  finally{ poiBackfilling=false; } }
 // 依手機定位（或示範地點）做一筆打卡
 function makeVisit(owlId){ if(geoMode()==='gps'){ const {lat,lon,acc}=LOC.pos;
-    return {t:Date.now(),lat:+lat.toFixed(6),lon:+lon.toFixed(6),acc,src:'gps',owl:owlId,tag:owlId,lm:((nearestLm(lat,lon,SAME_POINT_KM)||{}).id)||null}; } const sp=CI_SPOTS.find(x=>x.k===ci.spot)||CI_SPOTS[0], lat=+(sp.lat+(Math.random()-.5)*0.003).toFixed(5), lon=+(sp.lon+(Math.random()-.5)*0.003).toFixed(5);
+    const lm=((nearestLm(lat,lon,SAME_POINT_KM)||{}).id)||null, v={t:Date.now(),lat:+lat.toFixed(6),lon:+lon.toFixed(6),acc,src:'gps',owl:owlId,tag:owlId,lm};
+    if(!lm){ const pc=poiCached(lat,lon); if(pc) v.poi=pc; else if(pc===null) v.pq=1; } return v; } const sp=CI_SPOTS.find(x=>x.k===ci.spot)||CI_SPOTS[0], lat=+(sp.lat+(Math.random()-.5)*0.003).toFixed(5), lon=+(sp.lon+(Math.random()-.5)*0.003).toFixed(5);
   return {t:Date.now(),lat,lon,acc:8,src:'sim',owl:owlId,tag:owlId,lm:sp.lm||((nearestLm(lat,lon,SAME_POINT_KM)||{}).id)||null}; }
 // 示範用：別人的心伴娃娃的 ID（先找朋友或示範帳號的心伴）
 function otherOwlId(){ const mine=new Set(myOwlIds()); for(const p of people()){ const o=personOwl(p); if(o&&!mine.has(o.id)) return o.id; } return 'OWL-01-'+String(1+Math.floor(Math.random()*999998)).padStart(6,'0'); }
@@ -2610,7 +2741,7 @@ function ciCheckin(){ const ok=ci.scanned.filter(id=>myOwlIds().includes(id)&&O2
   const base=makeVisit(ok[0]), vs=ok.map(id=>{ const via=(ci.via&&ci.via[id])||'nfc', v=Object.assign({},base,{owl:id,tag:id,via});
     // 成年的心伴用按鍵直接打卡＝沒有帶牠出門：明信片裡只有風景，回家後牠會說話
     if(via==='direct'&&(O26.stageOf(myInfo(id))==='adult'||nfcOnly(id))) v.absent=true; return v; });
-  if(geoMode()==='wait'||(SB.on&&geoMode()!=='gps')) return; tapListClear(); saveVisits(vs); ci.v=vs[0]; ci.vs=vs; nfcStop(); geoStop(); ci.state='stamp'; renderCi(); }
+  if(geoMode()==='wait'||(SB.on&&geoMode()!=='gps')) return; tapListClear(); saveVisits(vs); if(needsPoi(vs[0])) poiFill(vs[0]); /* 同一次打卡的紀錄時間相同，一起補上地點 */ ci.v=vs[0]; ci.vs=vs; nfcStop(); geoStop(); ci.state='stamp'; renderCi(); }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('ciSheet').hidden&&!ci.reading&&ci.state!=='stamp') closeCi(); });
 
 /* ---------- 生活履歷：每隻心伴的打卡、聽聲音、猜拳、摸摸頭、感想；年底寄出年度歷程 ---------- */
@@ -2786,7 +2917,7 @@ function obPetsLoaded(){ if(ob.petsReady) return; ob.petsReady=true; clearTimeou
 const OB_PHONE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"></rect><path d="M10 18.5h4"></path><path d="M9.5 9.5a3.5 3.5 0 0 1 5 0M8 7.5a6 6 0 0 1 8 0"></path></svg>';
 function renderOnboard(){
   const host=$('onboard'); if(ob.state==='done'&&isLoggedOut()) ob.state='loggedout';
-  if(ob.state==='done'){ host.hidden=true; setTimeout(runTap,300); setTimeout(()=>{ if(typeof showWhatsNew==='function') showWhatsNew(); },1200); if(typeof renderHome==='function') applyView(); if(typeof updateBgm==='function') setTimeout(updateBgm,0); return; }
+  if(ob.state==='done'){ host.hidden=true; setTimeout(runTap,300); setTimeout(()=>{ if(typeof showWhatsNew==='function') showWhatsNew(); },1200); setTimeout(()=>{ if(typeof poiBackfill==='function') poiBackfill(); },4000); if(typeof renderHome==='function') applyView(); if(typeof updateBgm==='function') setTimeout(updateBgm,0); return; }
   host.hidden=false; const b=$('obBody'); b.textContent='';
   if(isLoggedOut()&&ob.state!=='noaccount'&&ob.state!=='local'&&ob.state!=='sblogin') ob.state='loggedout';
   const wm=()=>{ const w=hEl('div','obwm'); w.appendChild(hEl('b',null,'心伴')); w.appendChild(hEl('small',null,'SOUND COMPANION')); return w; };
