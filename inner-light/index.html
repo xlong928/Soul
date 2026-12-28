@@ -174,7 +174,7 @@
 <div class="ending" id="loading"><small>連線中……</small></div>
 <button class="logout" id="logout">登出</button>
 <button class="topbtn" id="histBtn" style="left:74px">紀錄</button>
-<div class="ver" id="ver">INNER LIGHT v1.4.1</div>
+<div class="ver" id="ver">INNER LIGHT v1.4.2</div>
 <div class="ending" id="intro1">
   <div class="sun"></div>
   <p>請找一個安靜的地方，閉上眼睛，<br>慢慢深呼吸三次，<br>讓身體放鬆下來。</p>
@@ -384,7 +384,7 @@
   const sb = window.supabase.createClient(SB_URL, SB_KEY);
   const $ = id => document.getElementById(id);
   const screens = ['auth','newpw','wait','loading','intro1','intro2','pick','history'];
-  const SITE_VERSION = '1.4.1';
+  const SITE_VERSION = '1.4.2';
   const only = id => screens.forEach(k => $(k).classList.toggle('on', k === id));
   const fmt = iso => { const d = new Date(iso); return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
   const CARD_NAMES = {"1": "看見自己", "2": "接納自己", "3": "真實的你", "4": "允許脆弱", "5": "自己的節奏", "6": "重新認識", "7": "內在的聲音", "8": "放下執著", "9": "停止內耗", "10": "釋放情緒", "11": "不再勉強", "12": "原諒過去", "13": "停止比較", "14": "接受改變", "15": "相信自己", "16": "勇敢選擇", "17": "建立界線", "18": "找回主導權", "19": "踏實前進", "20": "重新開始", "21": "肯定自己", "22": "安靜下來", "23": "相信直覺", "24": "面對真相", "25": "看見渴望", "26": "接收訊息", "27": "回到中心", "28": "與自己和解", "29": "珍惜當下", "30": "感謝自己", "31": "享受獨處", "32": "允許幸福", "33": "完整的自己"};
@@ -460,6 +460,7 @@
   $('histBack').onclick = () => { if (histReturn && histReturn !== 'history') only(histReturn); else afterLogin(); };
   async function afterLogin(){
     $('logout').style.display = 'block'; $('histBtn').style.display = 'block';
+    if (bgm.paused && !muted) playMain();
     only('loading');
     try {
       const r = await api('status');
@@ -487,6 +488,7 @@
   $('policyLink').onclick = openPolicy; $('agreeLink').onclick = openPolicy; $('policyClose').onclick = () => $('policy').classList.remove('on');
   $('tabIn').onclick = () => setMode('in'); $('tabUp').onclick = () => setMode('up');
   $('authBtn').onclick = async () => {
+    if (bgm.paused) playMain();
     const email = $('email').value.trim(), pw = $('pw').value;
     if (!email || pw.length < 8) { $('authMsg').textContent = '請輸入 Email 和至少 8 個字元的密碼。'; return; }
     $('authBtn').disabled = true; $('authMsg').textContent = '';
@@ -523,6 +525,10 @@
   $('histBtn').onclick = showHistory; $('waitHist').onclick = showHistory; $('finalHist').onclick = () => { $('final').classList.remove('on'); showHistory(); };
 
   let started = false;
+  // 手機瀏覽器要等使用者點一下畫面才允許播放聲音：登入後第一次點擊就開始播放主音樂
+  const kickMusic = () => { if (started && !muted && bgm.paused && bgm33.paused) playMain(); };
+  document.addEventListener('pointerdown', kickMusic, true);
+  document.addEventListener('touchend', kickMusic, true);
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') { recovering = true; only('newpw'); return; }
     if (session && !started && !recovering) { started = true; afterLogin(); }
