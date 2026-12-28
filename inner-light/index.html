@@ -74,6 +74,17 @@
   .viewer .vs img{flex:0 0 100%;width:100%;height:100%;object-fit:cover}
   .viewer .vcap{margin-top:14px;font-size:12px;letter-spacing:.2em;color:#b89656}
   .wthumb{width:min(46vw,190px);border-radius:5%/3%;box-shadow:0 10px 30px rgba(0,0,0,.6),0 0 30px rgba(217,164,65,.25);margin:14px 0 6px;cursor:pointer}
+  .agree{display:none;align-items:flex-start;gap:8px;width:min(78vw,300px);margin-top:10px;text-align:left;font-size:12px;line-height:1.7;color:#b89656;letter-spacing:.05em}
+  .agree input{width:auto;margin:3px 0 0;accent-color:#c99a3e}
+  .agree a,.plink{color:#d9a441;text-decoration:underline;cursor:pointer}
+  .plink{margin-top:10px;font-size:12px;letter-spacing:.12em;background:none;border:0;font-family:inherit}
+  .policy{position:fixed;inset:0;z-index:40;background:#0d0a07;display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:calc(40px + env(safe-area-inset-top)) 22px 40px;box-sizing:border-box}
+  .policy.on{display:flex}
+  .policy .box{max-width:520px;text-align:left;color:#e0d2b0;font-size:14px;line-height:1.9;letter-spacing:.04em}
+  .policy h3{font-weight:400;color:#f0cb78;letter-spacing:.25em;text-align:center;font-size:18px;margin:0 0 18px}
+  .policy h4{font-weight:400;color:#d9a441;font-size:15px;margin:20px 0 6px;letter-spacing:.12em}
+  .policy p,.policy li{margin:0 0 8px}
+  .policy ul{padding-left:20px;margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -86,10 +97,45 @@
     <input id="email" type="email" autocomplete="email" placeholder="Email" required>
     <input id="pw" type="password" autocomplete="current-password" placeholder="密碼（至少 8 個字元）" minlength="8" required>
     <input id="pw2" type="password" autocomplete="new-password" placeholder="再輸入一次密碼" minlength="8" style="display:none">
+    <label class="agree" id="agreeRow"><input type="checkbox" id="agree"><span>我已閱讀並同意<a id="agreeLink">隱私權與使用說明</a>。你的 Email 只用於登入與保存抽卡紀錄，不會提供給第三方，也不會用於行銷。</span></label>
     <button class="done" id="authBtn" style="margin-top:16px">登入</button>
   </form>
   <div class="msg" id="authMsg"></div>
   <button class="link" id="forgot">忘記密碼</button>
+  <button class="plink" id="policyLink">隱私權與使用說明</button>
+</div>
+<div class="policy" id="policy">
+  <div class="box">
+    <h3>隱私權與使用說明</h3>
+    <p>INNER LIGHT 內在之光（以下稱「本網站」）重視你的隱私。使用本網站前，請閱讀以下說明。</p>
+    <h4>一、我們收集的資料</h4>
+    <ul>
+      <li><b>Email 與密碼</b>：用於建立帳號與登入。密碼經加密保存，任何人（包含本網站）都無法看到原文。</li>
+      <li><b>抽卡紀錄</b>：你抽到的牌卡編號與抽牌時間，用於「一週一次」的計算，以及讓你回看自己的抽卡紀錄。</li>
+    </ul>
+    <p>本網站不會要求你提供姓名、電話、地址、生日等其他個人資料。</p>
+    <h4>二、資料的使用方式</h4>
+    <ul>
+      <li>你的資料只用於提供本網站的抽卡服務。</li>
+      <li>不會出售、出租或提供給任何第三方。</li>
+      <li>不會用於廣告或行銷，也不會寄送電子報或推銷訊息。</li>
+    </ul>
+    <h4>三、資料的保存</h4>
+    <p>帳號與抽卡紀錄保存在 Supabase 雲端資料庫（日本東京機房），網站本身架設於 GitHub Pages。我們透過存取權限設定，讓每位使用者只能讀取自己的紀錄。</p>
+    <h4>四、你的權利</h4>
+    <p>你可以隨時要求查詢、修改或刪除你的帳號與抽卡紀錄。刪除帳號後，所有相關紀錄會一併移除且無法復原。如需協助，請聯絡 INNER LIGHT。</p>
+    <h4>五、使用說明與免責聲明</h4>
+    <ul>
+      <li>本網站的牌卡內容是協助自我覺察與內在探索的參考，不能取代醫療、心理諮商、法律或財務等專業建議。</li>
+      <li>若你正面臨身心上的困擾，請尋求專業人員協助。</li>
+      <li>每個帳號每 7 天可抽一張牌，請勿以多個帳號或其他方式規避此限制。</li>
+      <li>網站中的插畫、文字與音樂為 INNER LIGHT 所有，請勿未經同意轉載或作為商業用途。</li>
+    </ul>
+    <h4>六、說明的更新</h4>
+    <p>本說明如有修改，會公告於本頁面，並更新網站版本紀錄。</p>
+    <p style="color:#8f7442;font-size:12px;margin-top:20px">最後更新：2026 年 12 月 28 日</p>
+  </div>
+  <button class="done" id="policyClose" style="margin-top:18px">我知道了</button>
 </div>
 <div class="ending auth" id="newpw">
   <div class="sun"></div>
@@ -123,7 +169,7 @@
 <div class="ending" id="loading"><small>連線中……</small></div>
 <button class="logout" id="logout">登出</button>
 <button class="topbtn" id="histBtn" style="left:74px">紀錄</button>
-<div class="ver" id="ver">INNER LIGHT v1.1.0</div>
+<div class="ver" id="ver">INNER LIGHT v1.2.0</div>
 <div class="ending" id="intro1">
   <div class="sun"></div>
   <p>請找一個安靜的地方，閉上眼睛，<br>慢慢深呼吸三次，<br>讓身體放鬆下來。</p>
@@ -333,7 +379,7 @@
   const sb = window.supabase.createClient(SB_URL, SB_KEY);
   const $ = id => document.getElementById(id);
   const screens = ['auth','newpw','wait','loading','intro1','intro2','pick','history'];
-  const SITE_VERSION = '1.1.0';
+  const SITE_VERSION = '1.2.0';
   const only = id => screens.forEach(k => $(k).classList.toggle('on', k === id));
   const fmt = iso => { const d = new Date(iso); return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
   const CARD_NAMES = {"1": "看見自己", "2": "接納自己", "3": "真實的你", "4": "允許脆弱", "5": "自己的節奏", "6": "重新認識", "7": "內在的聲音", "8": "放下執著", "9": "停止內耗", "10": "釋放情緒", "11": "不再勉強", "12": "原諒過去", "13": "停止比較", "14": "接受改變", "15": "相信自己", "16": "勇敢選擇", "17": "建立界線", "18": "找回主導權", "19": "踏實前進", "20": "重新開始", "21": "肯定自己", "22": "安靜下來", "23": "相信直覺", "24": "面對真相", "25": "看見渴望", "26": "接收訊息", "27": "回到中心", "28": "與自己和解", "29": "珍惜當下", "30": "感謝自己", "31": "享受獨處", "32": "允許幸福", "33": "完整的自己"};
@@ -409,9 +455,12 @@
   function setMode(m){
     mode = m; $('tabIn').classList.toggle('on', m === 'in'); $('tabUp').classList.toggle('on', m === 'up');
     $('pw2').style.display = m === 'up' ? 'block' : 'none';
+    $('agreeRow').style.display = m === 'up' ? 'flex' : 'none';
     $('pw').autocomplete = m === 'up' ? 'new-password' : 'current-password';
     $('authBtn').textContent = m === 'up' ? '註冊' : '登入'; $('authMsg').textContent = '';
   }
+  const openPolicy = (e) => { if (e) e.preventDefault(); $('policy').classList.add('on'); };
+  $('policyLink').onclick = openPolicy; $('agreeLink').onclick = openPolicy; $('policyClose').onclick = () => $('policy').classList.remove('on');
   $('tabIn').onclick = () => setMode('in'); $('tabUp').onclick = () => setMode('up');
   $('authBtn').onclick = async () => {
     const email = $('email').value.trim(), pw = $('pw').value;
@@ -420,6 +469,7 @@
     try {
       if (mode === 'up') {
         if (pw !== $('pw2').value) { $('authMsg').textContent = '兩次輸入的密碼不一樣。'; return; }
+        if (!$('agree').checked) { $('authMsg').textContent = '請先閱讀並勾選同意「隱私權與使用說明」。'; return; }
         const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
         if (error) throw error;
         if (data.session) return afterLogin();
